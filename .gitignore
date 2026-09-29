@@ -1,0 +1,19 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C/C++ build artifacts (PlatformIO / Arduino)
+.pio/
+.vscode/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Data and Models (optional, if models/large files get too big)
+# *.pkl
+# *.csv
+.DS_Store
