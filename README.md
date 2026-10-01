@@ -1,10 +1,10 @@
-# Smart Car Control By Hand Gestures 🚗🖐️
+# Smart Car Control By Hand Gestures
 
 Đề tài: **Xe tự hành điều khiển bằng cử chỉ tay** sử dụng MediaPipe và ESP32 giao tiếp không dây.
 
 ---
 
-## 📌 Tổng quan kiến trúc hệ thống
+## Tổng quan kiến trúc hệ thống
 Hệ thống gồm 2 thành phần chính:
 1. **Module Vision**:
    - Thu thập hình ảnh từ webcam, nhận diện 7 nhãn cử chỉ điều hướng và cử chỉ chụm ngón tay điều khiển tốc độ bằng MediaPipe.
@@ -15,7 +15,7 @@ Hệ thống gồm 2 thành phần chính:
 
 ---
 
-## 🚀 Kế hoạch triển khai tổng quát
+## Kế hoạch triển khai tổng quát
 - [ ] Xây dựng kịch bản thu thập dataset và tiền xử lý tọa độ landmarks.
 - [ ] Huấn luyện và đánh giá mô hình nhận diện 7 cử chỉ điều hướng.
 - [ ] Xây dựng thuật toán tính tốc độ dựa trên khoảng cách chụm ngón tay.

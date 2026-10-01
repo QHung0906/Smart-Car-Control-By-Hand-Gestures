@@ -4,7 +4,7 @@ Module này đảm nhận việc thu thập hình ảnh từ webcam, nhận di�
 
 ---
 
-## 📌 Nhiệm vụ chính của Module
+## Nhiệm vụ chính của Module
 1. **Thu thập dữ liệu**:
    - Trích xuất 21 điểm mốc (landmarks) bàn tay điều hướng bằng MediaPipe.
    - Chuẩn hóa tọa độ đưa về khoảng $[-1, 1]$ để triệt tiêu ảnh hưởng của khoảng cách đứng xa/gần.
@@ -21,8 +21,10 @@ Module này đảm nhận việc thu thập hình ảnh từ webcam, nhận di�
 
 ---
 
-## 📂 Cấu trúc thư mục
-- `data/raw/`: Dữ liệu tọa độ thô thu thập từ webcam.
-- `data/processed/`: Dữ liệu tọa độ đã qua chuẩn hóa.
+## 📂 Cấu trúc thư mục & Tài liệu liên quan
+- **Tài liệu hướng dẫn**: [📖 Hướng dẫn thu thập Dataset chi tiết (docs/vision/GUIDE_DATASET.md)](../docs/vision/GUIDE_DATASET.md)
+- `data/raw/`: Dữ liệu tọa độ thô thu thập từ webcam (`data_hung.csv`, `data_huy.csv`, `data_duong.csv`).
+- `data/processed/`: Dữ liệu tọa độ đã qua chuẩn hóa (`gestures_dataset.csv`).
 - `models/`: Chứa file trọng số mô hình đã huấn luyện.
-- `utils/`: Các hàm tiền xử lý hình học và tính khoảng cách ngón tay.
+- `utils/`: Các hàm tiền xử lý chuẩn hóa tọa độ và tính khoảng cách ngón tay.
+
