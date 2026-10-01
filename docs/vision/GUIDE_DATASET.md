@@ -1,12 +1,9 @@
 # Hướng Dẫn Thu Thập Dataset Cử Chỉ Tay
 
-Tài liệu này hướng dẫn chi tiết quy trình thu thập dữ liệu tọa độ bàn tay nhằm xây dựng bộ dataset chuẩn.
-
----
 
 ## Quy ước điều khiển
-- **Tay phải**: Dùng để **điều hướng** (7 nhãn: `0` đến `6`).
-- **Tay trái**: Dùng để **chỉnh tốc độ**.
+- **Tay phải**: Dùng để điều hướng (7 nhãn: `0` đến `6`).
+- **Tay trái**: Dùng để chỉnh tốc độ.
 
 ---
 
@@ -25,8 +22,8 @@ Tài liệu này hướng dẫn chi tiết quy trình thu thập dữ liệu t�
 | **6** | **BACKWARD_RIGHT** | Ngón trỏ + ngón út hướng xuống | <img src="gesture_samples/gesture_6_BACKWARD_RIGHT.png" width="280" alt="BACKWARD_RIGHT" /> |
 
 > **Lưu ý về nhãn STOP (`0`)**:
-> - Khi thu thập nhãn `0`, hãy **chia đều thời gian** để lấy cả 3 biến thể trên (ví dụ mỗi kiểu ~150-200 mẫu).
-> - Ngoài 3 biến thể trên, trong mã nguồn thực tế khi **không phát hiện thấy bàn tay** trong khung hình, hệ thống sẽ tự động gán nhãn `0` (Dừng xe an toàn).
+> - Khi thu thập nhãn `0`, hãy chia đều thời gian để lấy cả 3 biến thể trên (ví dụ mỗi kiểu ~150-200 mẫu).
+> - Ngoài 3 biến thể trên, trong mã nguồn thực tế khi không phát hiện thấy bàn tay trong khung hình, hệ thống sẽ tự động gán nhãn `0`.
 
 ---
 
@@ -39,13 +36,13 @@ python vision/collect_data.py
 ```
 
 ### Bước 2: Thao tác lấy mẫu
-1. Đưa **tay phải** vào giữa khung camera để MediaPipe nhận diện đủ 21 khớp xương.
+1. Đưa tay phải vào giữa khung camera để MediaPipe nhận diện đủ 21 khớp xương.
 2. Tạo cử chỉ tương ứng với nhãn cần lấy mẫu.
-3. **Nhấn và giữ (đè)** phím số tương ứng (`0` đến `6`) trên bàn phím.
+3. Nhấn và giữ phím số tương ứng từ `0` đến `6` trên bàn phím.
 4. Trong lúc giữ phím:
-   - **Xê dịch tay nhẹ**: Đưa tay lại gần / ra xa camera một chút.
-   - **Nghiêng nhẹ góc cổ tay**: Nghiêng trái/phải tầm $10^\circ - 15^\circ$ để bộ dữ liệu phong phú.
-5. **Số lượng mẫu yêu cầu**: Mỗi người thu thập **tối thiểu 400 - 500 dòng/nhãn**.
+   - Xê dịch tay nhẹ: Đưa tay lại gần / ra xa camera một chút.
+   - Nghiêng nhẹ góc cổ tay: Nghiêng trái/phải tầm $10^\circ - 15^\circ$ để bộ dữ liệu phong phú.
+5. Số lượng mẫu yêu cầu: Mỗi người thu thập tối thiểu 400 - 500 dòng/nhãn.
 6. Nhấn phím `Q` khi đã thu thập đủ tất cả các nhãn.
 
 ---
