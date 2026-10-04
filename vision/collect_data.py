@@ -17,6 +17,23 @@ def ensure_header(filepath: str):
             csv.writer(f).writerow(HEADER)
 
 
+def load_existing_counts(filepath: str):
+    counts = {k: 0 for k in LABEL_NAMES}
+    if os.path.exists(filepath):
+        try:
+            with open(filepath, "r", newline="") as f:
+                reader = csv.reader(f)
+                next(reader, None)  # Bỏ qua header
+                for row in reader:
+                    if row and len(row) == len(HEADER):
+                        label = int(row[-1])
+                        if label in counts:
+                            counts[label] += 1
+        except Exception:
+            pass
+    return counts
+
+
 def collect():
     ensure_header(OUTPUT_FILE)
 
@@ -26,7 +43,8 @@ def collect():
                            min_detection_confidence=0.7, min_tracking_confidence=0.6)
 
     cap = cv2.VideoCapture(0)
-    counts = {k: 0 for k in LABEL_NAMES}
+    counts = load_existing_counts(OUTPUT_FILE)
+
 
     with open(OUTPUT_FILE, "a", newline="") as f:
         writer = csv.writer(f)
