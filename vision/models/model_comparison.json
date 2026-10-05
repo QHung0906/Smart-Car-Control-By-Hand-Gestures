@@ -1,0 +1,57 @@
+{
+    "Random Forest": {
+        "train_acc": 1.0,
+        "test_acc": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "cv_mean": 1.0,
+        "cv_std": 0.0,
+        "latency_ms": 0.18463754653930664,
+        "train_time_s": 1.0707809925079346
+    },
+    "SVM (RBF)": {
+        "train_acc": 1.0,
+        "test_acc": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "cv_mean": 1.0,
+        "cv_std": 0.0,
+        "latency_ms": 0.24160981178283691,
+        "train_time_s": 0.35109448432922363
+    },
+    "MLP (Neural Net)": {
+        "train_acc": 0.9983630952380952,
+        "test_acc": 0.9988095238095238,
+        "precision": 0.9988193624557261,
+        "recall": 0.9988095238095239,
+        "f1_score": 0.9988095031411756,
+        "cv_mean": 0.9931133058790174,
+        "cv_std": 0.005532778976434748,
+        "latency_ms": 0.0285794734954834,
+        "train_time_s": 3.1376841068267822
+    },
+    "KNN": {
+        "train_acc": 1.0,
+        "test_acc": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "cv_mean": 1.0,
+        "cv_std": 0.0,
+        "latency_ms": 0.2416677474975586,
+        "train_time_s": 0.0026276111602783203
+    },
+    "Hist Gradient Boosting": {
+        "train_acc": 1.0,
+        "test_acc": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "cv_mean": 0.9990060608452298,
+        "cv_std": 0.0012173986089203297,
+        "latency_ms": 0.0889887809753418,
+        "train_time_s": 30.71877384185791
+    }
+}
