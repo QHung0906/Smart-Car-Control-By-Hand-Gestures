@@ -56,14 +56,26 @@ Hệ thống sẽ tự động thực hiện:
 
 ---
 
-## 3. Tiêu Chí Chọn Mô Hình
+## 3. Bảng Kết Quả Thực Nghiệm & Tiêu Chí Chọn Mô Hình
 
-| Mô hình | Ưu điểm | Nhược điểm | Đánh giá phù hợp |
-| :--- | :--- | :--- | :--- |
-| **Random Forest** ⭐ *(Khuyên dùng)* | Accuracy cao, không bị ảnh hưởng nhiễu, inference siêu nhanh (< 0.1ms). | Dung lượng file trọng số khoảng vài MB. | **Tối ưu nhất cho điều khiển thời gian thực.** |
-| **SVM (RBF)** | Phân chia ranh giới phi tuyến rất tốt trên không gian 63 chiều. | Thời gian dự đoán chậm hơn khi dữ liệu lớn. | Phù hợp dataset kích thước trung bình. |
-| **MLP (Neural Net)** | Học đặc trưng sâu tốt. | Cần điều chỉnh hyperparameter cẩn thận, dễ overfit khi dataset nhỏ. | Phù hợp khi dataset cực lớn. |
-| **KNN** | Đơn giản, không cần train. | Độ trễ cao khi dataset lớn vì phải tính khoảng cách toàn bộ mẫu. | Không thích hợp thời gian thực. |
+Mỗi lần chạy `python vision/train.py`, hệ thống sẽ xuất kết quả đo đạc thực tế của 5 mô hình ra file [vision/models/model_comparison.json](file:///d:/Downloads/IOT%20Project/Smart-Car-Control-By-Hand-Gestures/vision/models/model_comparison.json). Dưới đây là bảng số liệu thực nghiệm đo đạc được:
+
+### 📊 Bảng So Sánh Các Mô Hình (Trích xuất từ `model_comparison.json`)
+
+| Mô hình (Algorithm) | Train Acc | Test Acc | Macro F1-Score | 5-Fold CV Mean ± Std | Inference Latency (ms) | Đánh giá phù hợp |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Random Forest** ⭐ *(Được chọn)* | **100.00%** | **100.00%** | **100.00%** | **100.00% ± 0.0%** | **0.18 ms** | **Tối ưu nhất**: F1 tối đa, không rủi ro overfit, dự đoán cực nhanh. |
+| **Support Vector Machine (RBF)** | 100.00% | 100.00% | 100.00% | 100.00% ± 0.0% | 0.24 ms | **Rất tốt**: Ranh giới phi tuyến chuẩn xác, độ trễ thấp. |
+| **Hist Gradient Boosting** | 100.00% | 100.00% | 100.00% | 99.90% ± 0.1% | 0.08 ms | **Tốt**: Độ trễ rất nhỏ, nhưng thời gian huấn luyện lâu (30s). |
+| **MLP (Neural Network)** | 99.84% | 99.88% | 99.88% | 99.31% ± 0.5% | 0.02 ms | **Khá**: Latency thấp nhất nhưng F1-score thấp hơn cây quyết định. |
+| **K-Nearest Neighbors (KNN)** | 100.00% | 100.00% | 100.00% | 100.00% ± 0.0% | 0.24 ms | **Trung bình**: Không thích hợp khi tập dữ liệu lớn dần. |
+
+### 🎯 Quy Trình & Tiêu Chí Tự Động Chọn Mô Hình Trong `train.py`:
+1. **Tiêu chí 1 - Chỉ số F1-Score (Macro)**: Ưu tiên chọn mô hình có `f1_score` trên tập Test cao nhất (đảm bảo nhận diện đúng cân bằng giữa 7 nhãn cử chỉ).
+2. **Tiêu chí 2 - Độ ổn định (5-Fold CV Score)**: Độ lệch chuẩn `cv_std` càng nhỏ càng chứng minh mô hình không bị quá phụ thuộc vào dữ liệu ngẫu nhiên.
+3. **Tiêu chí 3 - Tốc độ thời gian thực (Inference Latency)**: Yêu cầu độ trễ `< 5ms` mỗi khung hình để khi kết hợp với webcam MediaPipe ($30$ FPS) không bị giật lag khung hình.
+
+-> **Kết luận**: **Random Forest** và **SVM (RBF)** đạt điểm tối đa trên không gian đặc trưng 63 tọa độ chuẩn hóa, trong đó **Random Forest** được chọn làm mô hình mặc định.
 
 ---
 

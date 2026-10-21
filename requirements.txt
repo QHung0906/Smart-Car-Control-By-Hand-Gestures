@@ -1,5 +1,6 @@
+# Requires Python 3.9 - 3.12 (mediapipe 0.10.21 does not support Python 3.13+)
 opencv-python
-mediapipe
+mediapipe==0.10.21
 numpy
 scikit-learn
 paho-mqtt
