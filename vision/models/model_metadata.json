@@ -1,8 +1,8 @@
 {
-    "model_name": "Random Forest",
-    "test_accuracy": 1.0,
-    "f1_score_macro": 1.0,
-    "imbalance_ratio": 1.0,
+    "model_name": "Hist Gradient Boosting",
+    "test_accuracy": 0.9979253112033195,
+    "f1_score_macro": 0.9977711835319573,
+    "imbalance_ratio": 1.5403032721468475,
     "num_features": 63,
     "label_map": {
         "0": "STOP",
@@ -16,58 +16,58 @@
     "all_model_results": {
         "Random Forest": {
             "train_acc": 1.0,
-            "test_acc": 1.0,
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1_score": 1.0,
-            "cv_mean": 1.0,
-            "cv_std": 0.0,
-            "latency_ms": 0.18463754653930664,
-            "train_time_s": 1.0707809925079346
+            "test_acc": 0.9953319502074689,
+            "precision": 0.994970705881842,
+            "recall": 0.9950210064865945,
+            "f1_score": 0.9949862493789823,
+            "cv_mean": 0.9663824990284617,
+            "cv_std": 0.01565282134151774,
+            "latency_ms": 0.05038714408874512,
+            "train_time_s": 0.8904943466186523
         },
         "SVM (RBF)": {
-            "train_acc": 1.0,
-            "test_acc": 1.0,
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1_score": 1.0,
-            "cv_mean": 1.0,
-            "cv_std": 0.0,
-            "latency_ms": 0.24160981178283691,
-            "train_time_s": 0.35109448432922363
+            "train_acc": 0.96875,
+            "test_acc": 0.9621369294605809,
+            "precision": 0.960130674720468,
+            "recall": 0.9593121695095047,
+            "f1_score": 0.9593696667209793,
+            "cv_mean": 0.9610999287187598,
+            "cv_std": 0.012512465982389063,
+            "latency_ms": 0.13288021087646484,
+            "train_time_s": 0.23958039283752441
         },
         "MLP (Neural Net)": {
-            "train_acc": 0.9983630952380952,
-            "test_acc": 0.9988095238095238,
-            "precision": 0.9988193624557261,
-            "recall": 0.9988095238095239,
-            "f1_score": 0.9988095031411756,
-            "cv_mean": 0.9931133058790174,
-            "cv_std": 0.005532778976434748,
-            "latency_ms": 0.0285794734954834,
-            "train_time_s": 3.1376841068267822
+            "train_acc": 0.9783454356846473,
+            "test_acc": 0.9699170124481328,
+            "precision": 0.9678368601899926,
+            "recall": 0.967678685338522,
+            "f1_score": 0.9677025794182778,
+            "cv_mean": 0.7113414997514317,
+            "cv_std": 0.2839161949749598,
+            "latency_ms": 0.0010051727294921875,
+            "train_time_s": 3.1652727127075195
         },
         "KNN": {
             "train_acc": 1.0,
-            "test_acc": 1.0,
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1_score": 1.0,
-            "cv_mean": 1.0,
-            "cv_std": 0.0,
-            "latency_ms": 0.2416677474975586,
-            "train_time_s": 0.0026276111602783203
+            "test_acc": 0.9974066390041494,
+            "precision": 0.9971987092347048,
+            "recall": 0.9972498229546373,
+            "f1_score": 0.9972145829883236,
+            "cv_mean": 0.9775421495601405,
+            "cv_std": 0.015624490512743264,
+            "latency_ms": 0.02400517463684082,
+            "train_time_s": 0.002560138702392578
         },
         "Hist Gradient Boosting": {
             "train_acc": 1.0,
-            "test_acc": 1.0,
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1_score": 1.0,
-            "cv_mean": 0.9990060608452298,
-            "cv_std": 0.0012173986089203297,
-            "latency_ms": 0.0889887809753418,
-            "train_time_s": 30.71877384185791
+            "test_acc": 0.9979253112033195,
+            "precision": 0.9977711835319573,
+            "recall": 0.9977711835319573,
+            "f1_score": 0.9977711835319573,
+            "cv_mean": 0.9737674797875158,
+            "cv_std": 0.016725479042704553,
+            "latency_ms": 0.031546831130981445,
+            "train_time_s": 2.500955104827881
         }
     }
 }
