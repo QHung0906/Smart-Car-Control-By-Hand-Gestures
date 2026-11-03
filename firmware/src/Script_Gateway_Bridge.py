@@ -42,5 +42,3 @@ def send_data_to_car_and_server(gesture_label, speed_val):
     client_coreiot.publish(TOPIC_TELEMETRY, json.dumps(telemetry_data))
     print(f"Đã gửi: {telemetry_data}")
 
-# Nhúng hàm này vào vòng lặp MediaPipe của ông
-# Ví dụ: send_data_to_car_and_server("Forward", 80)

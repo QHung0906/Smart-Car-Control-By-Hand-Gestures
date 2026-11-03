@@ -4,6 +4,8 @@ import time
 import cv2
 import mediapipe as mp
 
+from dashboard_state import add_event, update_status
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.append(ROOT)
@@ -60,6 +62,8 @@ def run_live_control():
             now = time.time()
             if gesture_name != last_gesture or (now - last_send_time) >= 0.25:
                 send_data_to_car_and_server(gesture_name, speed)
+                update_status(gesture=gesture_name, speed=speed, mqtt="OK")
+                add_event("INFO", f"Gesture detected: {gesture_name} | speed={speed}")
                 last_gesture = gesture_name
                 last_send_time = now
 
@@ -73,6 +77,11 @@ def run_live_control():
                 2,
             )
         else:
+            if last_gesture != "NO_HAND":
+                update_status(gesture="NO_HAND", speed=0, mqtt="OK")
+                add_event("WARNING", "No hand detected, sending STOP")
+                send_data_to_car_and_server("STOP", 0)
+                last_gesture = "NO_HAND"
             cv2.putText(
                 frame,
                 "No hand detected",
