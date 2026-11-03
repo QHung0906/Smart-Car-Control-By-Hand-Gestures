@@ -64,18 +64,18 @@ Mỗi lần chạy `python vision/train.py`, hệ thống sẽ xuất kết qu�
 
 | Mô hình (Algorithm) | Train Acc | Test Acc | Macro F1-Score | 5-Fold CV Mean ± Std | Inference Latency (ms) | Đánh giá phù hợp |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Random Forest** ⭐ *(Được chọn)* | **100.00%** | **100.00%** | **100.00%** | **100.00% ± 0.0%** | **0.18 ms** | **Tối ưu nhất**: F1 tối đa, không rủi ro overfit, dự đoán cực nhanh. |
-| **Support Vector Machine (RBF)** | 100.00% | 100.00% | 100.00% | 100.00% ± 0.0% | 0.24 ms | **Rất tốt**: Ranh giới phi tuyến chuẩn xác, độ trễ thấp. |
-| **Hist Gradient Boosting** | 100.00% | 100.00% | 100.00% | 99.90% ± 0.1% | 0.08 ms | **Tốt**: Độ trễ rất nhỏ, nhưng thời gian huấn luyện lâu (30s). |
-| **MLP (Neural Network)** | 99.84% | 99.88% | 99.88% | 99.31% ± 0.5% | 0.02 ms | **Khá**: Latency thấp nhất nhưng F1-score thấp hơn cây quyết định. |
-| **K-Nearest Neighbors (KNN)** | 100.00% | 100.00% | 100.00% | 100.00% ± 0.0% | 0.24 ms | **Trung bình**: Không thích hợp khi tập dữ liệu lớn dần. |
+| **Random Forest** | 100.00% | 99.53% | 99.50% | 96.64% ± 1.6% | 0.05 ms | **Rất tốt**: F1 cao, dự đoán nhanh, train nhanh (0.9s). |
+| **Support Vector Machine (RBF)** | 96.88% | 96.21% | 95.94% | 96.11% ± 1.3% | 0.13 ms | **Khá**: Ổn định nhưng F1 thấp hơn nhóm cây quyết định. |
+| **Hist Gradient Boosting** ⭐ *(Được chọn)* | **100.00%** | **99.79%** | **99.78%** | **97.38% ± 1.7%** | **0.03 ms** | **Tối ưu nhất**: F1 cao nhất, độ trễ rất thấp (train 2.5s). |
+| **MLP (Neural Network)** | 97.83% | 96.99% | 96.77% | 71.13% ± 28.4% | 0.001 ms | **Kém ổn định**: Latency thấp nhất nhưng CV dao động rất lớn. |
+| **K-Nearest Neighbors (KNN)** | 100.00% | 99.74% | 99.72% | 97.75% ± 1.6% | 0.02 ms | **Rất tốt**: F1 sát mức cao nhất, nhưng chậm dần khi dữ liệu lớn. |
 
 ### 🎯 Quy Trình & Tiêu Chí Tự Động Chọn Mô Hình Trong `train.py`:
 1. **Tiêu chí 1 - Chỉ số F1-Score (Macro)**: Ưu tiên chọn mô hình có `f1_score` trên tập Test cao nhất (đảm bảo nhận diện đúng cân bằng giữa 7 nhãn cử chỉ).
 2. **Tiêu chí 2 - Độ ổn định (5-Fold CV Score)**: Độ lệch chuẩn `cv_std` càng nhỏ càng chứng minh mô hình không bị quá phụ thuộc vào dữ liệu ngẫu nhiên.
 3. **Tiêu chí 3 - Tốc độ thời gian thực (Inference Latency)**: Yêu cầu độ trễ `< 5ms` mỗi khung hình để khi kết hợp với webcam MediaPipe ($30$ FPS) không bị giật lag khung hình.
 
--> **Kết luận**: **Random Forest** và **SVM (RBF)** đạt điểm tối đa trên không gian đặc trưng 63 tọa độ chuẩn hóa, trong đó **Random Forest** được chọn làm mô hình mặc định.
+-> **Kết luận**: **Hist Gradient Boosting** đạt Macro F1 cao nhất (99.78%) với độ trễ chỉ 0.03 ms trên không gian đặc trưng 63 tọa độ chuẩn hóa, nên được chọn làm mô hình mặc định. **KNN** và **Random Forest** bám sát phía sau.
 
 ---
 
