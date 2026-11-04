@@ -1,8 +1,15 @@
-import cv2
+import os
+import sys
+import time
 import math
 from collections import deque
 
+import cv2
 import mediapipe as mp
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.append(ROOT)
 
 try:
     from utils.classifier import GestureClassifier
@@ -10,6 +17,14 @@ try:
 except ImportError:
     from vision.utils.classifier import GestureClassifier
     from vision.utils.normalizer import LABEL_NAMES
+
+try:
+    from gateway.Script_Gateway_Bridge import send_data_to_car_and_server
+    from gateway.dashboard_state import add_event, update_status
+except ImportError:
+    send_data_to_car_and_server = None
+    add_event = None
+    update_status = None
 
 
 CALIBRATE_MODE = False
@@ -149,11 +164,16 @@ def run():
     debouncer = GestureDebouncer(DIR_WINDOW, DIR_MIN_VOTES, DIR_MIN_CONF)
     right_missing = 0
 
+    last_send_time = 0.0
+    last_gesture = None
+
     mp_hands = mp.solutions.hands
     mp_draw = mp.solutions.drawing_utils
     hands = mp_hands.Hands(
-        static_image_mode=False, max_num_hands=2,
-        min_detection_confidence=0.7, min_tracking_confidence=0.7,
+        static_image_mode=False,
+        max_num_hands=2,
+        min_detection_confidence=0.7,
+        min_tracking_confidence=0.7,
     )
 
     cap = cv2.VideoCapture(CAMERA_INDEX)
@@ -210,15 +230,46 @@ def run():
                 cv2.circle(frame, pt2, 9, (0, 255, 255), -1)
 
             dir_name = LABEL_NAMES.get(dir_label, "?")
-            cv2.putText(frame, f"DIR [{dir_label}] {dir_name} ({dir_conf*100:.0f}%)",
-                        (10, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.75,
-                        (0, 220, 0) if right_lms else (0, 80, 180), 2)
-            
+            cv2.putText(
+                frame,
+                f"DIR [{dir_label}] {dir_name} ({dir_conf*100:.0f}%)",
+                (10, 35),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.75,
+                (0, 220, 0) if right_lms else (0, 80, 180),
+                2,
+            )
+
             pinch_str = f"{pinch_r:.2f}" if pinch_r is not None else "None"
-            cv2.putText(frame,
-                        f"SPD {spd_out}%  pinch={pinch_str}",
-                        (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
-                        (0, 220, 0) if left_lms else (0, 80, 180), 2)
+            cv2.putText(
+                frame,
+                f"SPD {spd_out}%  pinch={pinch_str}",
+                (10, 70),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (0, 220, 0) if left_lms else (0, 80, 180),
+                2,
+            )
+
+            now = time.time()
+            if dir_name != last_gesture or (now - last_send_time) >= 0.25:
+                if send_data_to_car_and_server:
+                    try:
+                        send_data_to_car_and_server(dir_name, spd_out)
+                    except Exception:
+                        pass
+                if update_status:
+                    try:
+                        update_status(gesture=dir_name, speed=spd_out, mqtt="OK")
+                    except Exception:
+                        pass
+                if add_event and dir_name != last_gesture:
+                    try:
+                        add_event("INFO", f"Gesture detected: {dir_name} | speed={spd_out}")
+                    except Exception:
+                        pass
+                last_gesture = dir_name
+                last_send_time = now
 
             cv2.imshow("Smart Car Control - q: quit", frame)
             if cv2.waitKey(1) & 0xFF == ord('q'):
