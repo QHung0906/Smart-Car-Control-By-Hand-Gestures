@@ -25,13 +25,19 @@ client_local = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="Vision_Node")
 client_coreiot = mqtt.Client(CallbackAPIVersion.VERSION2, client_id="Gateway_Node")
 client_coreiot.username_pw_set(ACCESS_TOKEN)
 
-client_local.connect(LOCAL_BROKER, LOCAL_PORT, 60)
-client_coreiot.connect(COREIOT_HOST, COREIOT_PORT, 60)
+try:
+    client_local.connect(LOCAL_BROKER, LOCAL_PORT, 60)
+    client_coreiot.connect(COREIOT_HOST, COREIOT_PORT, 60)
+except Exception:
+    pass
 
 def send_data_to_car_and_server(gesture_label, speed_val):
     # 1. Gửi lệnh thô cho ESP32 điều khiển motor ngay lập tức
     cmd_payload = f"{gesture_label}:{speed_val}"
-    client_local.publish(TOPIC_CMD, cmd_payload)
+    try:
+        client_local.publish(TOPIC_CMD, cmd_payload)
+    except Exception:
+        pass
     
     # 2. Đóng gói JSON gửi lên CoreIOT làm Dashboard
     telemetry_data = {
@@ -39,6 +45,9 @@ def send_data_to_car_and_server(gesture_label, speed_val):
         "target_speed": speed_val,
         "system_status": "Active" if gesture_label != "Stop" else "Idle"
     }
-    client_coreiot.publish(TOPIC_TELEMETRY, json.dumps(telemetry_data))
-    print(f"Đã gửi: {telemetry_data}")
+    try:
+        client_coreiot.publish(TOPIC_TELEMETRY, json.dumps(telemetry_data))
+        print(f"Đã gửi: {telemetry_data}")
+    except Exception:
+        pass
 

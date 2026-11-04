@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 import cv2
 from datetime import datetime
@@ -7,7 +8,14 @@ from threading import Lock
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 
-from dashboard_state import add_event, get_events, get_status, update_status
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.append(ROOT)
+
+try:
+    from dashboard_state import add_event, get_events, get_status, update_status
+except ImportError:
+    from gateway.dashboard_state import add_event, get_events, get_status, update_status
 
 app = FastAPI(
     title="Smart Car Local Dashboard",

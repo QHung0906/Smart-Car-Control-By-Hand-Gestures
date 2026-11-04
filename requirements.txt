@@ -5,3 +5,5 @@ numpy
 scikit-learn
 paho-mqtt
 pandas
+fastapi
+uvicorn
