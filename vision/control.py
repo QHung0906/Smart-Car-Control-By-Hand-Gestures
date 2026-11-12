@@ -2,6 +2,8 @@ import os
 import sys
 import time
 import math
+import json
+import socket
 from collections import deque
 
 import cv2
@@ -29,6 +31,7 @@ except ImportError:
 
 CALIBRATE_MODE = False
 DEBUG_PRINT_STATE = False
+DEFAULT_SPD = 50
 
 CAMERA_INDEX = 0
 
@@ -163,9 +166,12 @@ def run():
     speed_ctrl = SpeedController(PINCH_MIN, PINCH_MAX, PINCH_EMA_ALPHA)
     debouncer = GestureDebouncer(DIR_WINDOW, DIR_MIN_VOTES, DIR_MIN_CONF)
     right_missing = 0
+    spd_out = 0.0
 
     last_send_time = 0.0
     last_gesture = None
+    udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    UDP_TARGET = ("127.0.0.1", 5005)
 
     mp_hands = mp.solutions.hands
     mp_draw = mp.solutions.drawing_utils
@@ -205,15 +211,29 @@ def run():
                 label_id, _, conf = classifier.predict(right_lms)
                 dir_label, dir_conf = debouncer.update(label_id, conf)
 
-            spd = speed_ctrl.update(left_lms, aspect=aspect)
-            pinch_r = speed_ctrl.current_ratio()
+            if right_lms is None:
+                spd_out = 0
+                pinch_r = None
+                speed_ctrl.ema.reset() 
+            else:
+                if left_lms is None:
+                    pinch_r = None
+                    speed_ctrl.ema.reset() 
+                    
+                    if spd_out < DEFAULT_SPD:
+                        spd_out = min(DEFAULT_SPD, spd_out + 3)
+                    elif spd_out > DEFAULT_SPD:
+                        spd_out = max(DEFAULT_SPD, spd_out - 3) 
+                else:
+                    spd_out = speed_ctrl.update(left_lms, aspect=aspect)
+                    pinch_r = speed_ctrl.current_ratio()
 
-            spd_out = spd
             if CALIBRATE_MODE:
                 dir_label, dir_conf, spd_out = 0, 0.0, 0
                 if pinch_r is not None:
                     print(f"pinch_ratio={pinch_r:.4f}  [MIN={PINCH_MIN}, MAX={PINCH_MAX}]")
 
+        
             if DEBUG_PRINT_STATE:
                 print(f"dir={dir_label} spd={spd_out}")
 
@@ -250,6 +270,11 @@ def run():
                 (0, 220, 0) if left_lms else (0, 80, 180),
                 2,
             )
+            try:
+                udp_data = json.dumps({"dir": int(dir_label), "spd": int(spd_out)}).encode()
+                udp_sock.sendto(udp_data, UDP_TARGET)
+            except Exception:
+                pass
 
             now = time.time()
             if dir_name != last_gesture or (now - last_send_time) >= 0.25:
