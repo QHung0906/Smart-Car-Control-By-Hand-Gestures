@@ -29,8 +29,8 @@ client_local.connect(LOCAL_BROKER, LOCAL_PORT, 60)
 client_coreiot.connect(COREIOT_HOST, COREIOT_PORT, 60)
 
 def send_data_to_car_and_server(gesture_label, speed_val):
-    # 1. Gửi lệnh thô cho ESP32 điều khiển motor ngay lập tức
-    cmd_payload = f"{gesture_label}:{speed_val}"
+    # 1. Gửi lệnh JSON cho ESP32 điều khiển motor ngay lập tức
+    cmd_payload = json.dumps({"dir": gesture_label, "spd": speed_val})
     client_local.publish(TOPIC_CMD, cmd_payload)
     
     # 2. Đóng gói JSON gửi lên CoreIOT làm Dashboard
