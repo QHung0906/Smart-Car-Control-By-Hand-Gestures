@@ -17,45 +17,32 @@ def generate_ei_dataset(output_dir, samples_per_class=50, duration_sec=2, sample
 
             with open(filename, mode="w", newline="") as file:
                 writer = csv.writer(file)
-                writer.writerow(["timestamp", "accX", "accY", "accZ", "gyroX", "gyroY", "gyroZ"])
+                writer.writerow(["timestamp", "distance"])
 
                 for i in range(total_samples):
                     timestamp_ms = i * dt_ms
                     t_sec = i / sample_rate
 
-                    accX = random.uniform(-0.05, 0.05)
-                    accY = random.uniform(-0.05, 0.05)
-                    accZ = 1.0 + random.uniform(-0.05, 0.05)
-                    gyroX, gyroY, gyroZ = 0.0, 0.0, 0.0
-
                     if label == "normal":
-                        accX += 0.08 * math.sin(t_sec * 2 * math.pi)
-                        accY += 0.08 * math.cos(t_sec * 2 * math.pi)
-                        gyroZ += 0.01 * math.sin(t_sec * 2 * math.pi)
-
-                    elif label == "stuck":
-                        accX += 0.4 * math.sin(t_sec * 2 * math.pi * 20) + random.uniform(-0.3, 0.3)
-                        accY += 0.4 * math.cos(t_sec * 2 * math.pi * 20) + random.uniform(-0.3, 0.3)
-                        accZ += random.uniform(-0.2, 0.2)
-                        gyroX += random.uniform(-0.1, 0.1)
-
+                        distance = 1000 - (300 * t_sec) + random.uniform(-5, 5)
+                    
                     elif label == "crash":
-                        if 0.1 <= t_sec <= 0.8:
-                            time_since_crash = t_sec - 0.1
-                            impact = 6.0 * math.exp(-4 * time_since_crash)
-                            
-                            accX += impact * random.uniform(0.8, 1.2)
-                            accY += impact * random.uniform(-1.2, -0.8)
-                            accZ += impact * 0.5
-                            gyroX += impact * random.uniform(1.0, 2.0)
+                        if t_sec < 0.8:
+                            distance = 1000 - (400 * t_sec) + random.uniform(-5, 5)
+                        elif 0.8 <= t_sec <= 1.0:
+                            time_since_crash = t_sec - 0.8
+                            distance = 600 * math.exp(-15 * time_since_crash) + random.uniform(-2, 2)
                         else:
-                            accX += random.uniform(-0.02, 0.02)
-                            accY += random.uniform(-0.02, 0.02)
+                            distance = random.uniform(30, 50)
+                    
+                    elif label == "stuck":
+                        distance = 400 + 50 * math.sin(t_sec * 2 * math.pi * 10) + random.uniform(-15, 15)
+
+                    distance = max(30.0, min(2000.0, distance))
 
                     writer.writerow([
                         timestamp_ms,
-                        round(accX, 4), round(accY, 4), round(accZ, 4),
-                        round(gyroX, 4), round(gyroY, 4), round(gyroZ, 4)
+                        round(distance, 2)
                     ])
 
     print(f"-> Đã tạo thành công dữ liệu tại '{output_dir}'!")
