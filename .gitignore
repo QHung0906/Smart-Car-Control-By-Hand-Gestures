@@ -22,3 +22,11 @@ env/
 
 # Backups
 *.bak
+
+# Superpowers internal logs and debug files
+docs/superpowers/
+.superpowers/
+debug_*.png
+crop*.png
+temp_*
+
