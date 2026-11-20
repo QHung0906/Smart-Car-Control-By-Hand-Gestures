@@ -32,8 +32,8 @@ except Exception:
     pass
 
 def send_data_to_car_and_server(gesture_label, speed_val):
-    # 1. Gửi lệnh thô cho ESP32 điều khiển motor ngay lập tức
-    cmd_payload = f"{gesture_label}:{speed_val}"
+    # 1. Gửi lệnh JSON cho ESP32 điều khiển motor ngay lập tức
+    cmd_payload = json.dumps({"dir": gesture_label, "spd": speed_val})
     try:
         client_local.publish(TOPIC_CMD, cmd_payload)
     except Exception:
