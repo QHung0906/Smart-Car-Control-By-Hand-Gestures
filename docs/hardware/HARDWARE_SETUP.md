@@ -27,28 +27,29 @@ Tài liệu này cung cấp toàn bộ thông số linh kiện, bảng ánh xạ
 
 ### 2.1. Kết Nối Mạch Công Suất L298N
 
-* Chân IN1 nối GPIO 4 trên ESP32, điều khiển chiều quay động cơ bên trái.
-* Chân IN2 nối GPIO 5 trên ESP32, điều khiển chiều quay động cơ bên trái.
-* Chân IN3 nối GPIO 6 trên ESP32, điều khiển chiều quay động cơ bên phải.
-* Chân IN4 nối GPIO 7 trên ESP32, điều khiển chiều quay động cơ bên phải.
+Sử dụng dải chân Digital D2 đến D5 liên tiếp ở góc phải bo Yolo UNO:
+* Chân IN1 nối cọc D2 (GPIO 5) trên Yolo UNO, điều khiển chiều quay động cơ bên trái.
+* Chân IN2 nối cọc D3 (GPIO 6) trên Yolo UNO, điều khiển chiều quay động cơ bên trái.
+* Chân IN3 nối cọc D4 (GPIO 7) trên Yolo UNO, điều khiển chiều quay động cơ bên phải.
+* Chân IN4 nối cọc D5 (GPIO 8) trên Yolo UNO, điều khiển chiều quay động cơ bên phải.
 * Cọc OUT1 và OUT2 nối song song 2 động cơ phía bên trái.
 * Cọc OUT3 và OUT4 nối song song 2 động cơ phía bên phải.
 
 ### 2.2. Kết Nối Bus I2C Dùng Chung
 
-Cảm biến Laser VL53L0X và màn hình OLED SSD1306 dùng chung đường truyền I2C:
+Cảm biến Laser VL53L0X và màn hình OLED SSD1306 dùng chung đường truyền I2C chuẩn của Yolo UNO:
 
-* Chân SDA của VL53L0X và SSD1306 nối chung vào GPIO 21 trên ESP32.
-* Chân SCL của VL53L0X và SSD1306 nối chung vào GPIO 20 trên ESP32.
-* Chân VIN hoặc VCC của cả hai linh kiện nối vào chân 3V3 trên ESP32.
-* Chân GND của cả hai linh kiện nối vào chân GND trên ESP32.
-* Chân XSHUT của cảm biến VL53L0X nối vào mức logic cao 3V3 để kích hoạt cảm biến.
+* Chân SDA của VL53L0X và SSD1306 nối chung vào cọc SDA (GPIO 11 hoặc A4) hoặc cắm trực tiếp vào các cổng Grove I2C màu đỏ trên bo Yolo UNO.
+* Chân SCL của VL53L0X và SSD1306 nối chung vào cọc SCL (GPIO 12 hoặc A5) hoặc cắm trực tiếp vào các cổng Grove I2C màu đỏ trên bo Yolo UNO.
+* Chân VIN hoặc VCC của cả hai linh kiện nối vào cọc 3.3V trên Yolo UNO.
+* Chân GND của cả hai linh kiện nối vào cọc GND trên Yolo UNO.
+* Chân XSHUT của cảm biến VL53L0X nối vào mức logic cao 3.3V để kích hoạt cảm biến.
 * Địa chỉ I2C phần cứng: Màn hình OLED SSD1306 là 0x3C, Cảm biến Laser VL53L0X là 0x29.
 
 ### 2.3. Kết Nối Thiết Bị Cảnh Báo
 
-* Cực dương Buzzer nối vào GPIO 18 trên ESP32, cực âm nối GND.
-* Chân Anode của LED đỏ nối qua điện trở 220 Ohm vào GPIO 2 trên ESP32, chân Cathode nối GND.
+* Cực dương Buzzer nối vào cọc D9 (GPIO 18) trên Yolo UNO, cực âm nối GND.
+* Đèn LED: Sử dụng trực tiếp đèn LED tích hợp sẵn trên bo tại cọc D13 (GPIO 48), hoặc nối LED ngoài vào cọc A1 (GPIO 2) qua điện trở 220 Ohm xuống GND.
 
 ---
 

@@ -5,11 +5,11 @@
 #define WIFI_SSID "."
 #define WIFI_PASSWORD "qwertyuiop123"
 
-// --- CAU HINH CHAN DONG CO L298N ---
-#define MOTOR_IN1_PIN 4
-#define MOTOR_IN2_PIN 5
-#define MOTOR_IN3_PIN 6
-#define MOTOR_IN4_PIN 7
+// --- CAU HINH CHAN DONG CO L298N (Hang Digital D2 - D5 lien tiep) ---
+#define MOTOR_IN1_PIN 5  // Chan D2 tren bo Yolo UNO
+#define MOTOR_IN2_PIN 6  // Chan D3 tren bo Yolo UNO
+#define MOTOR_IN3_PIN 7  // Chan D4 tren bo Yolo UNO
+#define MOTOR_IN4_PIN 8  // Chan D5 tren bo Yolo UNO
 
 // --- CAU HINH PWM DONG CO ---
 #define PWM_FREQUENCY 1000
@@ -25,9 +25,9 @@
 #define DIR_BACKWARD_LEFT 5
 #define DIR_BACKWARD_RIGHT 6
 
-// --- CAU HINH BUS I2C DUNG CHUNG ---
-#define I2C_SDA_PIN 21
-#define I2C_SCL_PIN 20
+// --- CAU HINH BUS I2C DUNG CHUNG CHUAN YOLO UNO ---
+#define I2C_SDA_PIN 11   // Chan SDA tren header / cong Grove I2C (A4)
+#define I2C_SCL_PIN 12   // Chan SCL tren header / cong Grove I2C (A5)
 #define OLED_I2C_ADDR 0x3C
 #define OLED_SCREEN_WIDTH 128
 #define OLED_SCREEN_HEIGHT 64
