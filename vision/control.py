@@ -201,39 +201,51 @@ def run():
             results = hands.process(rgb)
             right_lms, left_lms = split_hands(results)
 
+            # --- DIRECTION ---
             if right_lms is None:
                 right_missing += 1
                 if right_missing >= HAND_RESET_FRAMES:
-                    debouncer.reset()
+                    debouncer.reset() # Reset debouncer sẽ tự động ép dir_label về 0
                 dir_label, dir_conf = debouncer.label, debouncer.conf
             else:
                 right_missing = 0
                 label_id, _, conf = classifier.predict(right_lms)
                 dir_label, dir_conf = debouncer.update(label_id, conf)
 
+            # --- SPEED LOGIC ---
+            pinch_r = None
+            
             if right_lms is None:
-                spd_out = 0
-                pinch_r = None
-                speed_ctrl.ema.reset() 
+                # Mất dấu tay -> Không ép spd_out = 0 ngay, để debouncer xử lý
+                speed_ctrl.ema.reset()
             else:
-                if left_lms is None:
-                    pinch_r = None
-                    speed_ctrl.ema.reset() 
-                    
-                    if spd_out < DEFAULT_SPD:
-                        spd_out = min(DEFAULT_SPD, spd_out + 3)
-                    elif spd_out > DEFAULT_SPD:
-                        spd_out = max(DEFAULT_SPD, spd_out - 3) 
+                if dir_label == 0:
+                    # Cử chỉ STOP: Giảm dần đều về 0
+                    speed_ctrl.ema.reset()
+                    if spd_out > 0:
+                        spd_out = max(0, spd_out - 5)
                 else:
-                    spd_out = speed_ctrl.update(left_lms, aspect=aspect)
-                    pinch_r = speed_ctrl.current_ratio()
+                    # Cử chỉ di chuyển bình thường
+                    if left_lms is None:
+                        speed_ctrl.ema.reset()
+                        if spd_out < DEFAULT_SPD:
+                            spd_out = min(DEFAULT_SPD, spd_out + 3)
+                        elif spd_out > DEFAULT_SPD:
+                            spd_out = max(DEFAULT_SPD, spd_out - 3)
+                    else:
+                        spd_out = speed_ctrl.update(left_lms, aspect=aspect)
+                        pinch_r = speed_ctrl.current_ratio()
+
+            # Nếu mất dấu tay phải hoàn toàn, debouncer sẽ reset dir_label về 0
+            # Dòng dưới đây đảm bảo nếu mất tay, vòng lặp sau nó vẫn giảm dần
+            if right_missing >= HAND_RESET_FRAMES and spd_out > 0:
+                spd_out = max(0, spd_out - 5)
 
             if CALIBRATE_MODE:
                 dir_label, dir_conf, spd_out = 0, 0.0, 0
                 if pinch_r is not None:
                     print(f"pinch_ratio={pinch_r:.4f}  [MIN={PINCH_MIN}, MAX={PINCH_MAX}]")
 
-        
             if DEBUG_PRINT_STATE:
                 print(f"dir={dir_label} spd={spd_out}")
 
@@ -270,6 +282,7 @@ def run():
                 (0, 220, 0) if left_lms else (0, 80, 180),
                 2,
             )
+            
             try:
                 udp_data = json.dumps({"dir": int(dir_label), "spd": int(spd_out)}).encode()
                 udp_sock.sendto(udp_data, UDP_TARGET)
