@@ -205,27 +205,23 @@ def run():
             if right_lms is None:
                 right_missing += 1
                 if right_missing >= HAND_RESET_FRAMES:
-                    debouncer.reset() # Reset debouncer sẽ tự động ép dir_label về 0
+                    debouncer.reset() 
                 dir_label, dir_conf = debouncer.label, debouncer.conf
             else:
                 right_missing = 0
                 label_id, _, conf = classifier.predict(right_lms)
                 dir_label, dir_conf = debouncer.update(label_id, conf)
 
-            # --- SPEED LOGIC ---
             pinch_r = None
             
             if right_lms is None:
-                # Mất dấu tay -> Không ép spd_out = 0 ngay, để debouncer xử lý
                 speed_ctrl.ema.reset()
             else:
                 if dir_label == 0:
-                    # Cử chỉ STOP: Giảm dần đều về 0
                     speed_ctrl.ema.reset()
                     if spd_out > 0:
                         spd_out = max(0, spd_out - 5)
                 else:
-                    # Cử chỉ di chuyển bình thường
                     if left_lms is None:
                         speed_ctrl.ema.reset()
                         if spd_out < DEFAULT_SPD:
@@ -236,8 +232,6 @@ def run():
                         spd_out = speed_ctrl.update(left_lms, aspect=aspect)
                         pinch_r = speed_ctrl.current_ratio()
 
-            # Nếu mất dấu tay phải hoàn toàn, debouncer sẽ reset dir_label về 0
-            # Dòng dưới đây đảm bảo nếu mất tay, vòng lặp sau nó vẫn giảm dần
             if right_missing >= HAND_RESET_FRAMES and spd_out > 0:
                 spd_out = max(0, spd_out - 5)
 
