@@ -4,10 +4,6 @@
 // --- CAU HINH WI-FI ---
 #define WIFI_SSID "."
 #define WIFI_PASSWORD "qwertyuiop123"
-#define WIFI_STATIC_IP IPAddress(10, 91, 42, 50)
-#define WIFI_GATEWAY IPAddress(10, 91, 42, 225)
-#define WIFI_SUBNET IPAddress(255, 255, 255, 0)
-#define WIFI_DNS IPAddress(8, 8, 8, 8)
 
 // --- CAU HINH CHAN DONG CO L298N (Hang Digital D2 - D5 lien tiep) ---
 #define MOTOR_IN1_PIN 5  // Chan D2 tren bo Yolo UNO
@@ -43,7 +39,8 @@
 #define YOLO_UNO_LED_PIN 48
 
 // --- THONG SO AN TOAN VA WATCHDOG ---
-#define WATCHDOG_TIMEOUT_MS 400
+#define WATCHDOG_TIMEOUT_MS 400       // Timeout mac dinh cho luong AI Camera (Stream lien tuc)
+#define MANUAL_WATCHDOG_TIMEOUT_MS 2500 // Timeout cho nut bam Web Manual (giu xe chay muot 2.5s)
 #define SAFE_DISTANCE_CM 30.0f
 #define DANGER_DISTANCE_CM 15.0f
 

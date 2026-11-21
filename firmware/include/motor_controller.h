@@ -4,7 +4,8 @@
 #include <Arduino.h>
 
 void motorInit();
-void motorSetCommand(int dir, int spd);
+void motorSetCommand(int dir, int spd, bool isStream = true);
+void motorSetManualCommand(int dir, int spd);
 void motorStop();
 void motorUpdateWatchdog(float currentDistanceCm);
 void motorSetEmergencyBrake(bool brake);

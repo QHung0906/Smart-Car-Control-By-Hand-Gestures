@@ -4,6 +4,7 @@
 static int currentDirection = DIR_STOP;
 static int currentSpeed = 0;
 static bool emergencyBrake = false;
+static bool isManualControl = false;
 static unsigned long lastCommandTime = 0;
 
 static void applyPwm(int in1Duty, int in2Duty, int in3Duty, int in4Duty) {
@@ -24,11 +25,13 @@ void motorInit() {
 void motorStop() {
   currentDirection = DIR_STOP;
   currentSpeed = 0;
+  isManualControl = false;
   applyPwm(0, 0, 0, 0);
 }
 
-void motorSetCommand(int dir, int spd) {
+void motorSetCommand(int dir, int spd, bool isStream) {
   lastCommandTime = millis();
+  isManualControl = !isStream;
 
   if (emergencyBrake) {
     motorStop();
@@ -43,7 +46,7 @@ void motorSetCommand(int dir, int spd) {
   }
 
   // Tinh toan duty PWM voi nguong khoi dong toi thieu cho dong co giam toc TT
-  int baseDuty = map(spd, 1, 100, 75, 255);
+  int baseDuty = map(spd, 1, 100, 100, 255);
   int innerDuty = (int)(baseDuty * TURN_INNER_RATIO);
 
   currentDirection = dir;
@@ -59,19 +62,23 @@ void motorSetCommand(int dir, int spd) {
       break;
 
     case DIR_FORWARD_LEFT:
-      applyPwm(innerDuty, 0, baseDuty, 0);
+      // Re trai kieu xe tang/4WD: Banh phai tien 100%, banh trai dung lam truc xoay
+      applyPwm(0, 0, baseDuty, 0);
       break;
 
     case DIR_FORWARD_RIGHT:
-      applyPwm(baseDuty, 0, innerDuty, 0);
+      // Re phai kieu xe tang/4WD: Banh trai tien 100%, banh phai dung lam truc xoay
+      applyPwm(baseDuty, 0, 0, 0);
       break;
 
     case DIR_BACKWARD_LEFT:
-      applyPwm(0, innerDuty, 0, baseDuty);
+      // Lui trai: Banh phai lui 100%, banh trai dung
+      applyPwm(0, 0, 0, baseDuty);
       break;
 
     case DIR_BACKWARD_RIGHT:
-      applyPwm(0, baseDuty, 0, innerDuty);
+      // Lui phai: Banh trai lui 100%, banh phai dung
+      applyPwm(0, baseDuty, 0, 0);
       break;
 
     default:
@@ -80,15 +87,22 @@ void motorSetCommand(int dir, int spd) {
   }
 }
 
+void motorSetManualCommand(int dir, int spd) {
+  motorSetCommand(dir, spd, false);
+}
+
 void motorUpdateWatchdog(float currentDistanceCm) {
   if (emergencyBrake) {
     applyPwm(0, 0, 0, 0);
     return;
   }
 
-  // 1. Kiem tra Watchdog 400ms: Dung xe neu mat tin hieu tu truyen thong
+  // 1. Kiem tra Watchdog:
+  // - Stream (Camera AI): ngat sau 400ms neu khong co goi tin tiep theo
+  // - Manual (Web Portal): cho phep chay toi 15 giay an toan neu quen bam STOP
   if (currentDirection != DIR_STOP) {
-    if (millis() - lastCommandTime > WATCHDOG_TIMEOUT_MS) {
+    unsigned long timeout = isManualControl ? 15000 : WATCHDOG_TIMEOUT_MS;
+    if (millis() - lastCommandTime > timeout) {
       motorStop();
       return;
     }
@@ -137,12 +151,12 @@ int motorGetSpeed() {
 String motorGetStateName() {
   if (emergencyBrake) return "PHANH_KHAN_CAP";
   switch (currentDirection) {
-    case DIR_FORWARD: return "TIEN";
-    case DIR_BACKWARD: return "LUI";
-    case DIR_FORWARD_LEFT: return "TIEN_TRAI";
-    case DIR_FORWARD_RIGHT: return "TIEN_PHAI";
-    case DIR_BACKWARD_LEFT: return "LUI_TRAI";
-    case DIR_BACKWARD_RIGHT: return "LUI_PHAI";
-    default: return "DUNG";
+    case DIR_FORWARD: return "FORWARD";
+    case DIR_BACKWARD: return "REVERSE";
+    case DIR_FORWARD_LEFT: return "FWD-LEFT";
+    case DIR_FORWARD_RIGHT: return "FWD-RIGHT";
+    case DIR_BACKWARD_LEFT: return "BWD-LEFT";
+    case DIR_BACKWARD_RIGHT: return "BWD-RIGHT";
+    default: return "STOPPED";
   }
 }

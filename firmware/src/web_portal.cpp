@@ -13,13 +13,17 @@ static bool buzzerState = false;
 
 static void applyMotion(const String& action) {
   if (action == "forward") {
-    motorSetCommand(DIR_FORWARD, 80);
+    motorSetManualCommand(DIR_FORWARD, 100);
   } else if (action == "backward") {
-    motorSetCommand(DIR_BACKWARD, 80);
-  } else if (action == "left") {
-    motorSetCommand(DIR_FORWARD_LEFT, 80);
-  } else if (action == "right") {
-    motorSetCommand(DIR_FORWARD_RIGHT, 80);
+    motorSetManualCommand(DIR_BACKWARD, 100);
+  } else if (action == "forward_left" || action == "left") {
+    motorSetManualCommand(DIR_FORWARD_LEFT, 100);
+  } else if (action == "forward_right" || action == "right") {
+    motorSetManualCommand(DIR_FORWARD_RIGHT, 100);
+  } else if (action == "backward_left") {
+    motorSetManualCommand(DIR_BACKWARD_LEFT, 100);
+  } else if (action == "backward_right") {
+    motorSetManualCommand(DIR_BACKWARD_RIGHT, 100);
   } else if (action == "stop") {
     motorStop();
   }
@@ -31,274 +35,461 @@ static float getEffectiveDistance() {
 
 const char PAGE_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bảng Điều Khiển Xe Tự Hành</title>
+  <title>Smart Car Telemetry & Control</title>
   <style>
     :root {
-      --bg: #090d16;
-      --card-bg: #131c2e;
-      --card-border: #1e293b;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
+      --bg: #0b0f19;
+      --card-bg: #111827;
+      --card-border: #1f2937;
+      --text-main: #f9fafb;
+      --text-muted: #9ca3af;
       --primary: #0284c7;
       --primary-hover: #0369a1;
-      --success: #16a34a;
-      --warning: #eab308;
-      --danger: #dc2626;
-      --danger-hover: #b91c1c;
+      --primary-active: #0ea5e9;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --btn-bg: #1f2937;
+      --btn-hover: #374151;
+      --accent: #38bdf8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background-color: var(--bg);
       color: var(--text-main);
-      padding: 16px;
+      padding: 18px 12px;
       display: flex;
       justify-content: center;
+      min-height: 100vh;
     }
-    .wrapper {
+
+    .container {
       width: 100%;
-      max-width: 460px;
+      max-width: 480px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
+
+    header {
+      text-align: center;
+      padding-bottom: 2px;
+    }
+
+    header h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    header p {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+      margin-top: 3px;
+    }
+
     .card {
-      background: var(--card-bg);
+      background-color: var(--card-bg);
       border: 1px solid var(--card-border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     }
+
     .card-title {
-      font-size: 0.82rem;
+      font-size: 0.78rem;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--text-muted);
+      letter-spacing: 1px;
+      color: var(--accent);
       margin-bottom: 12px;
-      font-weight: 700;
-    }
-    .header-card {
-      text-align: center;
-      padding: 18px 16px;
-    }
-    .header-card h1 {
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: #38bdf8;
-      margin-bottom: 4px;
-    }
-    .header-card p {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-    }
-    .info-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-    }
-    .info-item {
-      background: #0d1524;
-      border: 1px solid #1e293b;
-      padding: 10px 12px;
-      border-radius: 8px;
-    }
-    .info-label {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      margin-bottom: 2px;
-    }
-    .info-value {
-      font-size: 0.95rem;
-      font-weight: 600;
-    }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .badge-ok { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
-    .badge-danger { background: rgba(220, 38, 38, 0.2); color: #f87171; }
-    .distance-display {
-      display: flex;
-      align-items: baseline;
-      justify-content: center;
-      gap: 6px;
-      margin: 8px 0 14px;
-    }
-    .distance-number {
-      font-size: 2.8rem;
-      font-weight: 800;
-      color: #38bdf8;
-      line-height: 1;
-    }
-    .distance-unit {
-      font-size: 1rem;
-      color: var(--text-muted);
-      font-weight: 600;
-    }
-    .progress-bar-bg {
-      width: 100%;
-      height: 10px;
-      background: #0f172a;
-      border-radius: 6px;
-      overflow: hidden;
-      border: 1px solid #1e293b;
-    }
-    .progress-bar-fill {
-      height: 100%;
-      width: 50%;
-      background: var(--success);
-      transition: width 0.3s ease, background-color 0.3s ease;
-    }
-    .btn-brake {
-      width: 100%;
-      padding: 16px;
-      border: none;
-      border-radius: 10px;
-      font-size: 1.05rem;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      cursor: pointer;
-      color: #fff;
-      background: var(--danger);
-      transition: opacity 0.2s;
-    }
-    .btn-brake:active { opacity: 0.8; }
-    .btn-brake.active {
-      background: #475569;
-    }
-    .dpad-container {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      max-width: 280px;
-      margin: 0 auto;
-    }
-    .btn-control {
-      aspect-ratio: 1;
-      border: 1px solid #334155;
-      background: #1e293b;
-      color: #f8fafc;
-      font-size: 1.3rem;
-      font-weight: 700;
-      border-radius: 10px;
-      cursor: pointer;
       display: flex;
       align-items: center;
-      justify-content: center;
-      user-select: none;
-      transition: background 0.15s;
+      gap: 6px;
     }
-    .btn-control:active { background: #334155; }
-    .btn-stop {
-      background: #334155;
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: #fca5a5;
-    }
-    .toggle-grid {
+
+    /* --- TELEMETRY GRID --- */
+    .telemetry-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      gap: 8px;
     }
-    .btn-toggle {
-      padding: 12px;
-      border: 1px solid #334155;
+
+    .telemetry-item {
+      background: rgba(17, 24, 39, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 9px 12px;
       border-radius: 8px;
-      background: #1e293b;
-      color: #cbd5e1;
-      font-size: 0.85rem;
+    }
+
+    .telemetry-label {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .telemetry-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-top: 3px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 0.72rem;
       font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .badge-normal {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .badge-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--danger);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .motion-highlight {
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    /* --- 6-AXIS MOTION CONTROLLER --- */
+    .motion-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      max-width: 360px;
+      margin: 0 auto;
+    }
+
+    .btn-motion {
+      background: var(--btn-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 14px 4px;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      touch-action: manipulation;
+    }
+
+    .btn-motion:hover {
+      background: var(--btn-hover);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .btn-motion:active, .btn-motion.active {
+      background: var(--primary);
+      border-color: var(--accent);
+      box-shadow: 0 0 10px rgba(14, 165, 233, 0.5);
+      transform: scale(0.97);
+    }
+
+    .btn-motion .arrow {
+      font-size: 1.25rem;
+      line-height: 1;
+      color: var(--accent);
+    }
+
+    .btn-motion .label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    /* Center Stop Button */
+    .btn-stop {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1.5px solid var(--danger);
+      color: #fca5a5;
+    }
+
+    .btn-stop .arrow {
+      color: var(--danger);
+      font-size: 1rem;
+    }
+
+    .btn-stop:hover {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: #f87171;
+    }
+
+    .btn-stop:active, .btn-stop.active {
+      background: var(--danger);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.7);
+      transform: scale(0.97);
+    }
+
+    .btn-stop:active .arrow, .btn-stop.active .arrow {
+      color: #fff;
+    }
+
+    .brake-container {
+      margin-top: 10px;
+    }
+
+    .btn-brake {
+      width: 100%;
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.6);
+      color: #fca5a5;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+
+    .btn-brake:hover {
+      background: rgba(239, 68, 68, 0.2);
+    }
+
+    .btn-brake.active {
+      background: var(--danger);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+    }
+
+    /* --- PERIPHERALS & SENSORS --- */
+    .peripheral-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
-    .btn-toggle.active {
-      background: rgba(2, 132, 199, 0.25);
-      border-color: #0284c7;
-      color: #38bdf8;
+
+    .btn-peripheral {
+      background: var(--btn-bg);
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      padding: 9px 8px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.15s;
     }
-    .dot {
-      width: 8px;
+
+    .btn-peripheral:hover {
+      background: var(--btn-hover);
+      color: var(--text-main);
+    }
+
+    .btn-peripheral.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-peripheral.active-warn {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--warning);
+      color: var(--warning);
+    }
+
+    /* Rangefinder */
+    .range-box {
+      margin-top: 4px;
+    }
+
+    .range-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      margin-bottom: 6px;
+      color: var(--text-muted);
+    }
+
+    .range-value {
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+
+    .range-bar-track {
+      background: #1f2937;
       height: 8px;
-      border-radius: 50%;
-      background: #64748b;
+      border-radius: 4px;
+      overflow: hidden;
     }
-    .btn-toggle.active .dot { background: #38bdf8; }
+
+    .range-bar-fill {
+      height: 100%;
+      background: var(--success);
+      width: 50%;
+      transition: width 0.3s ease, background-color 0.3s ease;
+    }
+
+    .range-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+      letter-spacing: 0.3px;
+    }
   </style>
 </head>
 <body>
-  <div class="wrapper">
-    <div class="card header-card">
-      <h1>HỆ THỐNG ĐIỀU KHIỂN XE TỰ HÀNH</h1>
-      <p>Cổng Chẩn Đoán & Giám Sát Cục Bộ</p>
-    </div>
+  <div class="container">
+    <!-- SYSTEM HEADER -->
+    <header>
+      <h1>Smart Car Telemetry & Control</h1>
+      <p>Edge Node Controller | Yolo UNO ESP32-S3</p>
+    </header>
 
+    <!-- 1. TELEMETRY & SYSTEM STATUS -->
     <div class="card">
-      <div class="card-title">Cảm Biến Khoảng Cách Vật Cản (ToF VL53L0X)</div>
-      <div class="distance-display">
-        <span class="distance-number" id="distVal">--</span>
-        <span class="distance-unit">cm</span>
-      </div>
-      <div class="progress-bar-bg">
-        <div class="progress-bar-fill" id="distBar"></div>
-      </div>
-    </div>
-
-    <button class="btn-brake" id="btnBrake" onclick="toggleBrake()">PHANH KHẨN CẤP</button>
-
-    <div class="card">
-      <div class="card-title">Điều Khiển Hướng Động Cơ</div>
-      <div class="dpad-container">
-        <div></div>
-        <button class="btn-control" onclick="sendCmd('forward')">▲</button>
-        <div></div>
-        <button class="btn-control" onclick="sendCmd('left')">◄</button>
-        <button class="btn-control btn-stop" onclick="sendCmd('stop')">DỪNG</button>
-        <button class="btn-control" onclick="sendCmd('right')">►</button>
-        <div></div>
-        <button class="btn-control" onclick="sendCmd('backward')">▼</button>
-        <div></div>
+      <div class="card-title">System Status</div>
+      <div class="telemetry-grid">
+        <div class="telemetry-item">
+          <div class="telemetry-label">IP Address</div>
+          <div class="telemetry-value" id="valIp">--</div>
+        </div>
+        <div class="telemetry-item">
+          <div class="telemetry-label">Wi-Fi RSSI</div>
+          <div class="telemetry-value" id="valRssi">--</div>
+        </div>
+        <div class="telemetry-item">
+          <div class="telemetry-label">Vehicle Motion</div>
+          <div class="telemetry-value"><span class="motion-highlight" id="valState">STOPPED</span></div>
+        </div>
+        <div class="telemetry-item">
+          <div class="telemetry-label">Safety Lock</div>
+          <div class="telemetry-value"><span class="badge badge-normal" id="valBrakeBadge">NORMAL</span></div>
+        </div>
       </div>
     </div>
 
+    <!-- 2. 6-AXIS MOTION CONTROLLER -->
     <div class="card">
-      <div class="card-title">Kiểm Tra Ngoại Vi</div>
-      <div class="toggle-grid">
-        <button class="btn-toggle" id="btnLed" onclick="sendCmd('led_toggle')">
-          <span class="dot"></span> Đèn LED
+      <div class="card-title">Motion Controller</div>
+      
+      <div class="motion-grid">
+        <!-- ROW 1: FORWARD VECTOR -->
+        <button class="btn-motion" onclick="handleMotion('forward_left')" title="Forward Left">
+          <span class="arrow">&#8598;</span>
+          <span class="label">FWD-L</span>
         </button>
-        <button class="btn-toggle" id="btnBuzzer" onclick="sendCmd('buzzer_toggle')">
-          <span class="dot"></span> Còi Buzzer
+
+        <button class="btn-motion" onclick="handleMotion('forward')" title="Forward">
+          <span class="arrow">&#9650;</span>
+          <span class="label">FORWARD</span>
+        </button>
+
+        <button class="btn-motion" onclick="handleMotion('forward_right')" title="Forward Right">
+          <span class="arrow">&#8599;</span>
+          <span class="label">FWD-R</span>
+        </button>
+
+        <!-- ROW 2: STOP CENTER -->
+        <div style="visibility: hidden;"></div>
+
+        <button class="btn-motion btn-stop" onclick="handleMotion('stop')" title="Immediate Stop">
+          <span class="arrow">&#9632;</span>
+          <span class="label">STOP</span>
+        </button>
+
+        <div style="visibility: hidden;"></div>
+
+        <!-- ROW 3: REVERSE VECTOR -->
+        <button class="btn-motion" onclick="handleMotion('backward_left')" title="Backward Left">
+          <span class="arrow">&#8601;</span>
+          <span class="label">BWD-L</span>
+        </button>
+
+        <button class="btn-motion" onclick="handleMotion('backward')" title="Backward">
+          <span class="arrow">&#9660;</span>
+          <span class="label">REVERSE</span>
+        </button>
+
+        <button class="btn-motion" onclick="handleMotion('backward_right')" title="Backward Right">
+          <span class="arrow">&#8600;</span>
+          <span class="label">BWD-R</span>
+        </button>
+      </div>
+
+      <div class="brake-container">
+        <button class="btn-brake" id="btnBrake" onclick="toggleSafetyBrake()">
+          Emergency Brake
         </button>
       </div>
     </div>
 
+    <!-- 3. PERIPHERALS -->
     <div class="card">
-      <div class="card-title">Thông Tin Kết Nối</div>
-      <div class="info-grid">
-        <div class="info-item">
-          <div class="info-label">Địa Chỉ IP</div>
-          <div class="info-value" id="valIp">--</div>
+      <div class="card-title">Peripherals</div>
+      <div class="peripheral-grid">
+        <button class="btn-peripheral" id="btnLed" onclick="togglePeripheral('led')">
+          Headlight LED
+        </button>
+        <button class="btn-peripheral" id="btnBuzzer" onclick="togglePeripheral('buzzer')">
+          Buzzer Horn
+        </button>
+      </div>
+    </div>
+
+    <!-- 4. RANGEFINDER / ToF SENSOR -->
+    <div class="card">
+      <div class="card-title">Rangefinder (ToF Laser)</div>
+      <div class="range-box">
+        <div class="range-header">
+          <span>Target Distance</span>
+          <span class="range-value"><span id="distVal">--</span> cm</span>
         </div>
-        <div class="info-item">
-          <div class="info-label">Cường Độ Sóng</div>
-          <div class="info-value" id="valRssi">-- dBm</div>
+        <div class="range-bar-track">
+          <div class="range-bar-fill" id="distBar" style="width: 50%;"></div>
         </div>
-        <div class="info-item">
-          <div class="info-label">Trạng Thái Xe</div>
-          <div class="info-value" id="valState">--</div>
-        </div>
-        <div class="info-item">
-          <div class="info-label">An Toàn</div>
-          <div class="info-value"><span class="badge badge-ok" id="valBrakeBadge">Bình thường</span></div>
+        <div class="range-scale">
+          <span>0 cm (Hazard)</span>
+          <span>15 cm (Brake)</span>
+          <span>30 cm (Caution)</span>
+          <span>80+ cm (Clear)</span>
         </div>
       </div>
     </div>
@@ -306,29 +497,47 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 
   <script>
     let isBraked = false;
+    let ledActive = false;
+    let buzzerActive = false;
 
-    function sendCmd(action) {
+    function handleMotion(action) {
+      if (isBraked && action !== 'stop') {
+        alert('Emergency brake is active! Release brake before moving.');
+        return;
+      }
       fetch('/cmd?action=' + action)
         .then(r => r.json())
         .then(d => updateUI(d))
-        .catch(err => console.error(err));
+        .catch(() => {});
     }
 
-    function toggleBrake() {
-      sendCmd('brake_toggle');
+    function toggleSafetyBrake() {
+      fetch('/cmd?action=brake_toggle')
+        .then(r => r.json())
+        .then(d => updateUI(d))
+        .catch(() => {});
+    }
+
+    function togglePeripheral(type) {
+      fetch('/cmd?action=' + type + '_toggle')
+        .then(r => r.json())
+        .then(d => updateUI(d))
+        .catch(() => {});
     }
 
     function updateUI(data) {
       if (!data) return;
 
+      if (data.ip) document.getElementById('valIp').innerText = data.ip;
+      if (data.rssi !== undefined) document.getElementById('valRssi').innerText = data.rssi + ' dBm';
+      if (data.motor) document.getElementById('valState').innerText = data.motor;
+
       if (data.distance !== undefined) {
         const d = Math.round(data.distance * 10) / 10;
         document.getElementById('distVal').innerText = d.toFixed(1);
-
         const bar = document.getElementById('distBar');
         const pct = Math.min(100, Math.max(0, (d / 80) * 100));
         bar.style.width = pct + '%';
-
         if (d < 15) {
           bar.style.backgroundColor = 'var(--danger)';
         } else if (d < 30) {
@@ -340,40 +549,42 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 
       if (data.brake !== undefined) {
         isBraked = data.brake;
-        const btnBrake = document.getElementById('btnBrake');
+        const btn = document.getElementById('btnBrake');
         const badge = document.getElementById('valBrakeBadge');
         if (isBraked) {
-          btnBrake.innerText = 'MỞ KHÓA PHANH';
-          btnBrake.classList.add('active');
+          btn.classList.add('active');
+          btn.innerText = 'Release Safety Brake';
           badge.className = 'badge badge-danger';
-          badge.innerText = 'Đã phanh';
+          badge.innerText = 'LOCKED';
         } else {
-          btnBrake.innerText = 'PHANH KHẨN CẤP';
-          btnBrake.classList.remove('active');
-          badge.className = 'badge badge-ok';
-          badge.innerText = 'Bình thường';
+          btn.classList.remove('active');
+          btn.innerText = 'Emergency Brake';
+          badge.className = 'badge badge-normal';
+          badge.innerText = 'NORMAL';
         }
       }
 
-      if (data.motor) document.getElementById('valState').innerText = data.motor;
-      if (data.ip) document.getElementById('valIp').innerText = data.ip;
-      if (data.rssi !== undefined) document.getElementById('valRssi').innerText = data.rssi + ' dBm';
-
       const btnLed = document.getElementById('btnLed');
-      if (data.led) btnLed.classList.add('active'); else btnLed.classList.remove('active');
+      if (data.led !== undefined) {
+        ledActive = data.led;
+        if (ledActive) btnLed.classList.add('active'); else btnLed.classList.remove('active');
+      }
 
       const btnBuzzer = document.getElementById('btnBuzzer');
-      if (data.buzzer) btnBuzzer.classList.add('active'); else btnBuzzer.classList.remove('active');
+      if (data.buzzer !== undefined) {
+        buzzerActive = data.buzzer;
+        if (buzzerActive) btnBuzzer.classList.add('active-warn'); else btnBuzzer.classList.remove('active-warn');
+      }
     }
 
     function pollData() {
       fetch('/api/data')
         .then(r => r.json())
         .then(d => updateUI(d))
-        .catch(err => {});
+        .catch(() => {});
     }
 
-    setInterval(pollData, 600);
+    setInterval(pollData, 1000);
     pollData();
   </script>
 </body>
@@ -409,7 +620,10 @@ static void handleCmd() {
 
   if (act == "brake_toggle") {
     motorSetEmergencyBrake(!motorIsEmergencyBrake());
-  } else if (act == "forward" || act == "backward" || act == "left" || act == "right" || act == "stop") {
+  } else if (act == "forward" || act == "backward" || 
+             act == "forward_left" || act == "forward_right" || 
+             act == "backward_left" || act == "backward_right" || 
+             act == "left" || act == "right" || act == "stop") {
     applyMotion(act);
   } else if (act == "led_toggle") {
     ledState = !ledState;
@@ -435,31 +649,33 @@ void webPortalInit() {
   delay(100);
 
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false); // Bat che do day du de khong bo sot goi tin bat tay Wi-Fi
+  WiFi.setSleep(false);
   delay(100);
 
-  Serial.println("\nDang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "'");
-  if (!WiFi.config(WIFI_STATIC_IP, WIFI_GATEWAY, WIFI_SUBNET, WIFI_DNS)) {
-    Serial.println("Cau hinh IP tinh that bai!");
-  }
+  Serial.println("\nDang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "' (DHCP)...");
+  Serial.flush();
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   int retries = 0;
   while (WiFi.status() != WL_CONNECTED && retries < 40) {
     delay(500);
     Serial.print(".");
+    Serial.flush();
     retries++;
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    WiFi.setSleep(true); // Sau khi da ket noi moi bat tiet kiem nang luong giai nhiet
-    Serial.println("\nKet noi Wi-Fi thanh cong!");
-    Serial.print("Dia chi IP truy cap: http://");
-    Serial.println(WiFi.localIP());
+    WiFi.setSleep(true);
+    Serial.println("\n[OK] Ket noi Wi-Fi thanh cong!");
+    Serial.print(">>> DIA CHI IP TRUY CAP WEB PORTAL: http://");
+    Serial.print(WiFi.localIP());
+    Serial.println(" <<<");
+    Serial.flush();
   } else {
     Serial.print("\nKet noi Wi-Fi that bai! Ma trang thai: ");
     Serial.println(WiFi.status());
     Serial.println("Quet cac mang 2.4GHz xung quanh de kiem tra:");
+    Serial.flush();
     int n = WiFi.scanNetworks();
     if (n == 0) {
       Serial.println("  (Khong tim thay mang 2.4GHz nao!)");
@@ -469,6 +685,7 @@ void webPortalInit() {
         Serial.print("' (RSSI: "); Serial.print(WiFi.RSSI(i)); Serial.println(" dBm)");
       }
     }
+    Serial.flush();
   }
 
   server.on("/", handleRoot);
@@ -483,9 +700,7 @@ void webPortalHandle() {
   server.handleClient();
 }
 
-void webPortalSetDistance(float cm) {
-  // Khoang cach duoc dong bo qua display_sensor
-}
+void webPortalSetDistance(float cm) {}
 
 float webPortalGetDistance() {
   return sensorGetDistance();

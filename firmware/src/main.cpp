@@ -7,8 +7,9 @@
 
 void setup() {
   Serial.begin(115200);
-  delay(500);
+  delay(1000);
   Serial.println("\n=== SMART CAR FIRMWARE S3 KHOI DONG ===");
+  Serial.flush();
 
   // 1. Khoi tao dong co L298N (ngat toan bo xung ban dau)
   motorInit();
@@ -18,7 +19,6 @@ void setup() {
 
   // 3. Khoi tao bus I2C (Man hinh OLED SSD1306 va Laser ToF VL53L0X)
   sensorInit();
-
 
   // 4. Khoi tao MQTT Client (Ket noi broker Gateway)
   mqttInit();
