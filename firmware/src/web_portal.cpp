@@ -439,6 +439,9 @@ void webPortalInit() {
   delay(100);
 
   Serial.println("\nDang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "'");
+  if (!WiFi.config(WIFI_STATIC_IP, WIFI_GATEWAY, WIFI_SUBNET, WIFI_DNS)) {
+    Serial.println("Cau hinh IP tinh that bai!");
+  }
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   int retries = 0;

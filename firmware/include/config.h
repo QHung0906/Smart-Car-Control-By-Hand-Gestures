@@ -4,6 +4,10 @@
 // --- CAU HINH WI-FI ---
 #define WIFI_SSID "."
 #define WIFI_PASSWORD "qwertyuiop123"
+#define WIFI_STATIC_IP IPAddress(10, 91, 42, 50)
+#define WIFI_GATEWAY IPAddress(10, 91, 42, 225)
+#define WIFI_SUBNET IPAddress(255, 255, 255, 0)
+#define WIFI_DNS IPAddress(8, 8, 8, 8)
 
 // --- CAU HINH CHAN DONG CO L298N (Hang Digital D2 - D5 lien tiep) ---
 #define MOTOR_IN1_PIN 5  // Chan D2 tren bo Yolo UNO
