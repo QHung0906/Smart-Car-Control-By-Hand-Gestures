@@ -16,16 +16,14 @@ static unsigned long lastDisplayUpdate = 0;
 static unsigned long lastSensorRead = 0;
 
 void sensorInit() {
-  pinMode(I2C_SDA_PIN, INPUT_PULLUP);
-  pinMode(I2C_SCL_PIN, INPUT_PULLUP);
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   Wire.setTimeOut(50);
   Wire.setClock(100000);
 
-  // 1. Kiem tra su hien dien cua OLED SSD1306 truoc khi goi khoi tao tranh treo bus I2C
   Wire.beginTransmission(OLED_I2C_ADDR);
   if (Wire.endTransmission() == 0) {
-    if (display.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDR)) {
+    // Truyền tham số false, false để ngăn Adafruit_SSD1306 tự gọi lại Wire.begin() ghi đè chân GPIO11/GPIO12
+    if (display.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDR, false, false)) {
       hasDisplay = true;
       display.clearDisplay();
       display.setTextColor(SSD1306_WHITE);
@@ -39,7 +37,6 @@ void sensorInit() {
     Serial.println("Chua cam OLED SSD1306 (bo qua).");
   }
 
-  // 2. Kiem tra su hien dien cua cam bien Laser ToF VL53L0X
   Wire.beginTransmission(VL53L0X_I2C_ADDR);
   if (Wire.endTransmission() == 0) {
     tofSensor.setBus(&Wire);
@@ -64,7 +61,6 @@ static void readTofSensor() {
       currentDistanceCm = (float)distMm / 10.0f;
     }
   } else {
-    // Gia lap dao dong muot ma khi chua cam phan cung sensor
     float sim = 45.0f + 25.0f * sin((float)millis() / 2500.0f);
     currentDistanceCm = (sim < 5.0f) ? 5.0f : sim;
   }
@@ -77,18 +73,15 @@ static void renderOled(const String& ipStr, const String& motionStr, int speedPc
 
   display.clearDisplay();
 
-  // Khung vien tieu de
   display.drawRect(0, 0, 128, 14, SSD1306_WHITE);
   display.setTextSize(1);
   display.setCursor(14, 3);
   display.print("SMART CAR - S3");
 
-  // Dong IP
   display.setCursor(0, 18);
   display.print("IP: ");
   display.print(ipStr.length() > 0 ? ipStr : "Dang ket noi...");
 
-  // Dong Trang thai & Toc do
   display.setCursor(0, 31);
   display.print("DIR: ");
   display.print(motionStr);
@@ -96,7 +89,6 @@ static void renderOled(const String& ipStr, const String& motionStr, int speedPc
   display.print(speedPct);
   display.print("%");
 
-  // Dong Khoang cach ToF
   display.setCursor(0, 44);
   display.print("TOF: ");
   display.print(currentDistanceCm, 1);
@@ -110,7 +102,6 @@ static void renderOled(const String& ipStr, const String& motionStr, int speedPc
     display.print("[AN TOAN]");
   }
 
-  // Thanh đo khoảng cách trực quan dưới đáy màn hình
   int barWidth = map((int)constrain(currentDistanceCm, 0, 80), 0, 80, 0, 126);
   display.drawRect(0, 56, 128, 8, SSD1306_WHITE);
   display.fillRect(1, 57, barWidth, 6, SSD1306_WHITE);
