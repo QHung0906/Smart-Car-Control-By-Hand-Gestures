@@ -40,36 +40,42 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Car Telemetry & Control</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b0f19;
-      --card-bg: #111827;
-      --card-border: #1f2937;
-      --text-main: #f9fafb;
-      --text-muted: #9ca3af;
-      --primary: #0284c7;
-      --primary-hover: #0369a1;
-      --primary-active: #0ea5e9;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
-      --danger-hover: #dc2626;
-      --btn-bg: #1f2937;
-      --btn-hover: #374151;
-      --accent: #38bdf8;
+      --bg: #181425;
+      --card-bg: #262b44;
+      --card-border: #000000;
+      --text-main: #ffffff;
+      --text-muted: #8b9bb4;
+      --primary: #0095e9;
+      --primary-hover: #0077be;
+      --primary-active: #38bdf8;
+      --success: #63c74d;
+      --warning: #feae34;
+      --danger: #e43b44;
+      --danger-hover: #c02a33;
+      --btn-bg: #323859;
+      --btn-hover: #3f4770;
+      --accent: #feae34;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: 'VT323', monospace;
+      image-rendering: pixelated;
       user-select: none;
       -webkit-user-select: none;
     }
 
     body {
       background-color: var(--bg);
+      background-image:
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 20px 20px;
       color: var(--text-main);
       padding: 18px 12px;
       display: flex;
@@ -87,30 +93,43 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 
     header {
       text-align: center;
-      padding-bottom: 2px;
+      padding-bottom: 4px;
     }
 
     header h1 {
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: 1.2px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      letter-spacing: 1px;
       text-transform: uppercase;
       color: var(--accent);
+      text-shadow: 3px 3px 0 #000;
     }
 
     header p {
-      font-size: 0.75rem;
+      font-size: 1.1rem;
       color: var(--text-muted);
       letter-spacing: 0.5px;
-      margin-top: 3px;
+      margin-top: 4px;
     }
 
     .card {
       background-color: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
+      border: 4px solid #000;
+      border-radius: 0;
       padding: 14px 16px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      box-shadow: inset 3px 3px 0 #5a6988, inset -3px -3px 0 #121420, 5px 5px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    button {
+      border-radius: 0 !important;
+      border: 3px solid #000 !important;
+      box-shadow: inset 2px 2px 0 rgba(255,255,255,0.25), inset -2px -2px 0 rgba(0,0,0,0.35), 3px 3px 0 #000 !important;
+      font-family: 'Press Start 2P', monospace !important;
+    }
+    button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #000 !important;
     }
 
     .card-title {

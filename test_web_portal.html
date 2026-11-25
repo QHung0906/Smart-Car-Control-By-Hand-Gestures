@@ -1,39 +1,45 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Car Telemetry & Control</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0b0f19;
-      --card-bg: #111827;
-      --card-border: #1f2937;
-      --text-main: #f9fafb;
-      --text-muted: #9ca3af;
-      --primary: #0284c7;
-      --primary-hover: #0369a1;
-      --primary-active: #0ea5e9;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
-      --danger-hover: #dc2626;
-      --btn-bg: #1f2937;
-      --btn-hover: #374151;
-      --accent: #38bdf8;
+      --bg: #181425;
+      --card-bg: #262b44;
+      --card-border: #000000;
+      --text-main: #ffffff;
+      --text-muted: #8b9bb4;
+      --primary: #0095e9;
+      --primary-hover: #0077be;
+      --primary-active: #38bdf8;
+      --success: #63c74d;
+      --warning: #feae34;
+      --danger: #e43b44;
+      --danger-hover: #c02a33;
+      --btn-bg: #323859;
+      --btn-hover: #3f4770;
+      --accent: #feae34;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: 'VT323', monospace;
+      image-rendering: pixelated;
       user-select: none;
       -webkit-user-select: none;
     }
 
     body {
       background-color: var(--bg);
+      background-image:
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 20px 20px;
       color: var(--text-main);
       padding: 18px 12px;
       display: flex;
@@ -51,30 +57,43 @@
 
     header {
       text-align: center;
-      padding-bottom: 2px;
+      padding-bottom: 4px;
     }
 
     header h1 {
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: 1.2px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      letter-spacing: 1px;
       text-transform: uppercase;
       color: var(--accent);
+      text-shadow: 3px 3px 0 #000;
     }
 
     header p {
-      font-size: 0.75rem;
+      font-size: 1.1rem;
       color: var(--text-muted);
       letter-spacing: 0.5px;
-      margin-top: 3px;
+      margin-top: 4px;
     }
 
     .card {
       background-color: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
+      border: 4px solid #000;
+      border-radius: 0;
       padding: 14px 16px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+      box-shadow: inset 3px 3px 0 #5a6988, inset -3px -3px 0 #121420, 5px 5px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    button {
+      border-radius: 0 !important;
+      border: 3px solid #000 !important;
+      box-shadow: inset 2px 2px 0 rgba(255,255,255,0.25), inset -2px -2px 0 rgba(0,0,0,0.35), 3px 3px 0 #000 !important;
+      font-family: 'Press Start 2P', monospace !important;
+    }
+    button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #000 !important;
     }
 
     .card-title {
@@ -325,7 +344,7 @@
     .range-bar-fill {
       height: 100%;
       background: var(--success);
-      width: 56%;
+      width: 50%;
       transition: width 0.3s ease, background-color 0.3s ease;
     }
 
@@ -347,17 +366,17 @@
       <p>Edge Node Controller | Yolo UNO ESP32-S3</p>
     </header>
 
-    <!-- 1. TELEMETRY & SYSTEM STATUS (PRIMARY MONITORING) -->
+    <!-- 1. TELEMETRY & SYSTEM STATUS -->
     <div class="card">
       <div class="card-title">System Status</div>
       <div class="telemetry-grid">
         <div class="telemetry-item">
           <div class="telemetry-label">IP Address</div>
-          <div class="telemetry-value" id="valIp">10.190.38.32</div>
+          <div class="telemetry-value" id="valIp">--</div>
         </div>
         <div class="telemetry-item">
           <div class="telemetry-label">Wi-Fi RSSI</div>
-          <div class="telemetry-value" id="valRssi">-41 dBm</div>
+          <div class="telemetry-value" id="valRssi">--</div>
         </div>
         <div class="telemetry-item">
           <div class="telemetry-label">Vehicle Motion</div>
@@ -444,10 +463,10 @@
       <div class="range-box">
         <div class="range-header">
           <span>Target Distance</span>
-          <span class="range-value"><span id="distVal">45.0</span> cm</span>
+          <span class="range-value"><span id="distVal">--</span> cm</span>
         </div>
         <div class="range-bar-track">
-          <div class="range-bar-fill" id="distBar" style="width: 56%;"></div>
+          <div class="range-bar-fill" id="distBar" style="width: 50%;"></div>
         </div>
         <div class="range-scale">
           <span>0 cm (Hazard)</span>
@@ -463,7 +482,6 @@
     let isBraked = false;
     let ledActive = false;
     let buzzerActive = false;
-    let currentMotion = 'STOPPED';
 
     const motionLabels = {
       'forward': 'FORWARD',
@@ -472,80 +490,98 @@
       'forward_right': 'FWD-RIGHT',
       'backward_left': 'BWD-LEFT',
       'backward_right': 'BWD-RIGHT',
+      'left': 'FWD-LEFT',
+      'right': 'FWD-RIGHT',
       'stop': 'STOPPED'
     };
 
     function handleMotion(action) {
       if (isBraked && action !== 'stop') {
-        alert('Emergency brake active. Release brake before moving.');
+        alert('Emergency brake is active! Release brake before moving.');
         return;
       }
+      // Optimistic update: Cap nhat giao dien ngay tuc khac trong 0ms
+      const label = motionLabels[action] || action.toUpperCase();
+      document.getElementById('valState').innerText = label;
 
-      currentMotion = motionLabels[action] || 'STOPPED';
-      document.getElementById('valState').innerText = currentMotion;
-
-      console.log('[CMD]:', action, '-> State:', currentMotion);
       fetch('/cmd?action=' + action).catch(() => {});
     }
 
     function toggleSafetyBrake() {
-      isBraked = !isBraked;
-      const btn = document.getElementById('btnBrake');
-      const badge = document.getElementById('valBrakeBadge');
-      const valState = document.getElementById('valState');
-
-      if (isBraked) {
-        btn.classList.add('active');
-        btn.innerText = 'Release Safety Brake';
-        badge.className = 'badge badge-danger';
-        badge.innerText = 'BRAKED';
-        valState.innerText = 'LOCKED';
-        fetch('/cmd?action=brake_toggle').catch(() => {});
-      } else {
-        btn.classList.remove('active');
-        btn.innerText = 'Emergency Brake';
-        badge.className = 'badge badge-normal';
-        badge.innerText = 'NORMAL';
-        valState.innerText = 'STOPPED';
-        fetch('/cmd?action=brake_toggle').catch(() => {});
-      }
+      fetch('/cmd?action=brake_toggle')
+        .then(r => r.json())
+        .then(d => updateUI(d))
+        .catch(() => {});
     }
 
     function togglePeripheral(type) {
-      if (type === 'led') {
-        ledActive = !ledActive;
-        const btn = document.getElementById('btnLed');
-        if (ledActive) btn.classList.add('active'); else btn.classList.remove('active');
-        fetch('/cmd?action=led_toggle').catch(() => {});
-      } else if (type === 'buzzer') {
-        buzzerActive = !buzzerActive;
-        const btn = document.getElementById('btnBuzzer');
-        if (buzzerActive) btn.classList.add('active-warn'); else btn.classList.remove('active-warn');
-        fetch('/cmd?action=buzzer_toggle').catch(() => {});
+      fetch('/cmd?action=' + type + '_toggle')
+        .then(r => r.json())
+        .then(d => updateUI(d))
+        .catch(() => {});
+    }
+
+    function updateUI(data) {
+      if (!data) return;
+
+      if (data.ip) document.getElementById('valIp').innerText = data.ip;
+      if (data.rssi !== undefined) document.getElementById('valRssi').innerText = data.rssi + ' dBm';
+      if (data.motor) document.getElementById('valState').innerText = data.motor;
+
+      if (data.distance !== undefined) {
+        const d = Math.round(data.distance * 10) / 10;
+        document.getElementById('distVal').innerText = d.toFixed(1);
+        const bar = document.getElementById('distBar');
+        const pct = Math.min(100, Math.max(0, (d / 80) * 100));
+        bar.style.width = pct + '%';
+        if (d < 15) {
+          bar.style.backgroundColor = 'var(--danger)';
+        } else if (d < 30) {
+          bar.style.backgroundColor = 'var(--warning)';
+        } else {
+          bar.style.backgroundColor = 'var(--success)';
+        }
+      }
+
+      if (data.brake !== undefined) {
+        isBraked = data.brake;
+        const btn = document.getElementById('btnBrake');
+        const badge = document.getElementById('valBrakeBadge');
+        if (isBraked) {
+          btn.classList.add('active');
+          btn.innerText = 'Release Safety Brake';
+          badge.className = 'badge badge-danger';
+          badge.innerText = 'LOCKED';
+        } else {
+          btn.classList.remove('active');
+          btn.innerText = 'Emergency Brake';
+          badge.className = 'badge badge-normal';
+          badge.innerText = 'NORMAL';
+        }
+      }
+
+      const btnLed = document.getElementById('btnLed');
+      if (data.led !== undefined) {
+        ledActive = data.led;
+        if (ledActive) btnLed.classList.add('active'); else btnLed.classList.remove('active');
+      }
+
+      const btnBuzzer = document.getElementById('btnBuzzer');
+      if (data.buzzer !== undefined) {
+        buzzerActive = data.buzzer;
+        if (buzzerActive) btnBuzzer.classList.add('active-warn'); else btnBuzzer.classList.remove('active-warn');
       }
     }
 
-    // Demo simulation loop for rangefinder
-    let simAngle = 0;
-    setInterval(() => {
-      simAngle += 0.08;
-      const dist = Math.max(5, 45 + 25 * Math.sin(simAngle));
-      const distEl = document.getElementById('distVal');
-      const barEl = document.getElementById('distBar');
+    function pollData() {
+      fetch('/api/data')
+        .then(r => r.json())
+        .then(d => updateUI(d))
+        .catch(() => {});
+    }
 
-      if (distEl) distEl.innerText = dist.toFixed(1);
-      if (barEl) {
-        const pct = Math.min(100, Math.max(0, (dist / 80) * 100));
-        barEl.style.width = pct + '%';
-        if (dist < 15) {
-          barEl.style.backgroundColor = 'var(--danger)';
-        } else if (dist < 30) {
-          barEl.style.backgroundColor = 'var(--warning)';
-        } else {
-          barEl.style.backgroundColor = 'var(--success)';
-        }
-      }
-    }, 200);
+    setInterval(pollData, 1500);
+    pollData();
   </script>
 </body>
 </html>
