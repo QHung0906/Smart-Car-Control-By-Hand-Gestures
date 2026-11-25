@@ -500,15 +500,28 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     let ledActive = false;
     let buzzerActive = false;
 
+    const motionLabels = {
+      'forward': 'FORWARD',
+      'backward': 'REVERSE',
+      'forward_left': 'FWD-LEFT',
+      'forward_right': 'FWD-RIGHT',
+      'backward_left': 'BWD-LEFT',
+      'backward_right': 'BWD-RIGHT',
+      'left': 'FWD-LEFT',
+      'right': 'FWD-RIGHT',
+      'stop': 'STOPPED'
+    };
+
     function handleMotion(action) {
       if (isBraked && action !== 'stop') {
         alert('Emergency brake is active! Release brake before moving.');
         return;
       }
-      fetch('/cmd?action=' + action)
-        .then(r => r.json())
-        .then(d => updateUI(d))
-        .catch(() => {});
+      // Optimistic update: Cap nhat giao dien ngay tuc khac trong 0ms
+      const label = motionLabels[action] || action.toUpperCase();
+      document.getElementById('valState').innerText = label;
+
+      fetch('/cmd?action=' + action).catch(() => {});
     }
 
     function toggleSafetyBrake() {
@@ -584,7 +597,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         .catch(() => {});
     }
 
-    setInterval(pollData, 1000);
+    setInterval(pollData, 1500);
     pollData();
   </script>
 </body>
@@ -612,14 +625,17 @@ static void handleApiData() {
 
 static void handleCmd() {
   if (!server.hasArg("action")) {
-    server.send(400, "application/json", "{\"status\":\"error\",\"message\":\"Thieu tham so action\"}");
+    server.send(400, "application/json", "{\"status\":\"error\",\"message\":\"Thieu action\"}");
     return;
   }
 
   String act = server.arg("action");
+  Serial.printf(">>> [WEB CMD] Nhan duoc yeu cau: '%s'\n", act.c_str());
+  Serial.flush();
 
   if (act == "brake_toggle") {
     motorSetEmergencyBrake(!motorIsEmergencyBrake());
+    Serial.printf(">>> [BRAKE] Trang thai phanh khan cap: %s\n", motorIsEmergencyBrake() ? "DA KHOA" : "DA MO KHOA");
   } else if (act == "forward" || act == "backward" || 
              act == "forward_left" || act == "forward_right" || 
              act == "backward_left" || act == "backward_right" || 
@@ -629,12 +645,15 @@ static void handleCmd() {
     ledState = !ledState;
     digitalWrite(LED_PIN, ledState ? HIGH : LOW);
     digitalWrite(YOLO_UNO_LED_PIN, ledState ? HIGH : LOW);
+    Serial.printf(">>> [PERIPHERAL] LED = %d\n", ledState);
   } else if (act == "buzzer_toggle") {
     buzzerState = !buzzerState;
     digitalWrite(BUZZER_PIN, buzzerState ? HIGH : LOW);
+    Serial.printf(">>> [PERIPHERAL] BUZZER = %d\n", buzzerState);
   }
 
-  handleApiData();
+  // Tra ve ngay chuoi JSON ngan gon de giai phong socket HTTP ngay tuc khac (<1ms)
+  server.send(200, "application/json", "{\"status\":\"ok\"}");
 }
 
 void webPortalInit() {
@@ -665,7 +684,7 @@ void webPortalInit() {
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    WiFi.setSleep(true);
+    WiFi.setSleep(false); // Tat che do ngu Wi-Fi de phan hoi lenh Web ngay tuc thi (<3ms)
     Serial.println("\n[OK] Ket noi Wi-Fi thanh cong!");
     Serial.print(">>> DIA CHI IP TRUY CAP WEB PORTAL: http://");
     Serial.print(WiFi.localIP());

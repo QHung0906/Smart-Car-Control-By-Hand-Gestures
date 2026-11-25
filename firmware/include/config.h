@@ -45,7 +45,7 @@
 #define DANGER_DISTANCE_CM 15.0f
 
 // --- CAU HINH MQTT BROKER VA TOPIC ---
-#define MQTT_BROKER_HOST "192.168.1.100"
+#define MQTT_BROKER_HOST "10.183.191.219"  // Dia chi IP Wi-Fi hien tai cua Laptop
 #define MQTT_BROKER_PORT 1883
 #define MQTT_CLIENT_ID "SmartCar_ESP32"
 #define MQTT_TOPIC_COMMAND "smartcar/command"

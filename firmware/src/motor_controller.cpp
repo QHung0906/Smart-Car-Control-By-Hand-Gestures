@@ -1,4 +1,5 @@
 #include "motor_controller.h"
+#include "display_sensor.h"
 #include "config.h"
 
 static int currentDirection = DIR_STOP;
@@ -8,10 +9,11 @@ static bool isManualControl = false;
 static unsigned long lastCommandTime = 0;
 
 static void applyPwm(int in1Duty, int in2Duty, int in3Duty, int in4Duty) {
-  analogWrite(MOTOR_IN1_PIN, constrain(in1Duty, 0, 255));
-  analogWrite(MOTOR_IN2_PIN, constrain(in2Duty, 0, 255));
-  analogWrite(MOTOR_IN3_PIN, constrain(in3Duty, 0, 255));
-  analogWrite(MOTOR_IN4_PIN, constrain(in4Duty, 0, 255));
+  // Dung digitalWrite truc tiep 100% cong suat giong het code test tu dong da chay tot
+  digitalWrite(MOTOR_IN1_PIN, in1Duty > 0 ? HIGH : LOW);
+  digitalWrite(MOTOR_IN2_PIN, in2Duty > 0 ? HIGH : LOW);
+  digitalWrite(MOTOR_IN3_PIN, in3Duty > 0 ? HIGH : LOW);
+  digitalWrite(MOTOR_IN4_PIN, in4Duty > 0 ? HIGH : LOW);
 }
 
 void motorInit() {
@@ -19,6 +21,7 @@ void motorInit() {
   pinMode(MOTOR_IN2_PIN, OUTPUT);
   pinMode(MOTOR_IN3_PIN, OUTPUT);
   pinMode(MOTOR_IN4_PIN, OUTPUT);
+  pinMode(YOLO_UNO_LED_PIN, OUTPUT);
   motorStop();
 }
 
@@ -27,6 +30,7 @@ void motorStop() {
   currentSpeed = 0;
   isManualControl = false;
   applyPwm(0, 0, 0, 0);
+  digitalWrite(YOLO_UNO_LED_PIN, LOW);
 }
 
 void motorSetCommand(int dir, int spd, bool isStream) {
@@ -34,6 +38,7 @@ void motorSetCommand(int dir, int spd, bool isStream) {
   isManualControl = !isStream;
 
   if (emergencyBrake) {
+    Serial.println("[MOTOR CANH BAO] emergencyBrake DANG BAT! Xe bi tu choi chay!");
     motorStop();
     return;
   }
@@ -45,40 +50,44 @@ void motorSetCommand(int dir, int spd, bool isStream) {
     return;
   }
 
-  // Tinh toan duty PWM voi nguong khoi dong toi thieu cho dong co giam toc TT
-  int baseDuty = map(spd, 1, 100, 100, 255);
-  int innerDuty = (int)(baseDuty * TURN_INNER_RATIO);
-
   currentDirection = dir;
   currentSpeed = spd;
 
   switch (dir) {
     case DIR_FORWARD:
-      applyPwm(baseDuty, 0, baseDuty, 0);
+      applyPwm(255, 0, 255, 0);
+      digitalWrite(YOLO_UNO_LED_PIN, HIGH);
+      Serial.println("[MOTOR] >>> DANG CHAY TIEN 100% (IN1=1, IN2=0, IN3=1, IN4=0)");
       break;
 
     case DIR_BACKWARD:
-      applyPwm(0, baseDuty, 0, baseDuty);
+      applyPwm(0, 255, 0, 255);
+      digitalWrite(YOLO_UNO_LED_PIN, HIGH);
+      Serial.println("[MOTOR] <<< DANG CHAY LUI 100% (IN1=0, IN2=1, IN3=0, IN4=1)");
       break;
 
     case DIR_FORWARD_LEFT:
-      // Re trai kieu xe tang/4WD: Banh phai tien 100%, banh trai dung lam truc xoay
-      applyPwm(0, 0, baseDuty, 0);
+      applyPwm(0, 0, 255, 0);
+      digitalWrite(YOLO_UNO_LED_PIN, HIGH);
+      Serial.println("[MOTOR] <-> RE TRAI (Banh phai tien, banh trai dung)");
       break;
 
     case DIR_FORWARD_RIGHT:
-      // Re phai kieu xe tang/4WD: Banh trai tien 100%, banh phai dung lam truc xoay
-      applyPwm(baseDuty, 0, 0, 0);
+      applyPwm(255, 0, 0, 0);
+      digitalWrite(YOLO_UNO_LED_PIN, HIGH);
+      Serial.println("[MOTOR] <+> RE PHAI (Banh trai tien, banh phai dung)");
       break;
 
     case DIR_BACKWARD_LEFT:
-      // Lui trai: Banh phai lui 100%, banh trai dung
-      applyPwm(0, 0, 0, baseDuty);
+      applyPwm(0, 0, 0, 255);
+      digitalWrite(YOLO_UNO_LED_PIN, HIGH);
+      Serial.println("[MOTOR] <-. LUI TRAI");
       break;
 
     case DIR_BACKWARD_RIGHT:
-      // Lui phai: Banh trai lui 100%, banh phai dung
-      applyPwm(0, baseDuty, 0, 0);
+      applyPwm(0, 255, 0, 0);
+      digitalWrite(YOLO_UNO_LED_PIN, HIGH);
+      Serial.println("[MOTOR] .-> LUI PHAI");
       break;
 
     default:
@@ -108,8 +117,8 @@ void motorUpdateWatchdog(float currentDistanceCm) {
     }
   }
 
-  // 2. Kiem tra phanh khan cap phia truoc theo cam bien ToF
-  if (currentDistanceCm > 0.0f && currentDistanceCm < DANGER_DISTANCE_CM) {
+  // 2. Kiem tra phanh khan cap phia truoc theo cam bien ToF (CHI phanh khi co phan cung cam bien that)
+  if (sensorIsHardwareConnected() && currentDistanceCm > 0.0f && currentDistanceCm < DANGER_DISTANCE_CM) {
     if (currentDirection == DIR_FORWARD || 
         currentDirection == DIR_FORWARD_LEFT || 
         currentDirection == DIR_FORWARD_RIGHT) {

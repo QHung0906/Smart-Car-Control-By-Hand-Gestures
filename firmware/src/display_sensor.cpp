@@ -20,7 +20,7 @@ void sensorInit() {
   pinMode(I2C_SCL_PIN, INPUT_PULLUP);
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   Wire.setTimeOut(50);
-  Wire.setClock(100000);
+  Wire.setClock(400000); // Fast Mode 400kHz tang toc bus I2C gap 4 lan, khong gay lag CPU
 
   // 1. Kiem tra su hien dien cua OLED SSD1306 truoc khi goi khoi tao tranh treo bus I2C
   Wire.beginTransmission(OLED_I2C_ADDR);

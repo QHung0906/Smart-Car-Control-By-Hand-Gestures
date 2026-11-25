@@ -29,6 +29,7 @@ except ImportError:
 
 CALIBRATE_MODE = False
 DEBUG_PRINT_STATE = False
+DEFAULT_SPD = 50
 
 CAMERA_INDEX = 0
 
@@ -200,15 +201,26 @@ def run():
                 if right_missing >= HAND_RESET_FRAMES:
                     debouncer.reset()
                 dir_label, dir_conf = debouncer.label, debouncer.conf
+                spd_out = 0
+                pinch_r = None
+                speed_ctrl.ema.reset()
             else:
                 right_missing = 0
                 label_id, _, conf = classifier.predict(right_lms)
                 dir_label, dir_conf = debouncer.update(label_id, conf)
 
-            spd = speed_ctrl.update(left_lms, aspect=aspect)
-            pinch_r = speed_ctrl.current_ratio()
+                if left_lms is None:
+                    pinch_r = None
+                    speed_ctrl.ema.reset()
+                    # Khi chi gio 1 tay phai: chay mac dinh DEFAULT_SPD = 50%
+                    if dir_label == 0:  # STOP
+                        spd_out = 0
+                    else:
+                        spd_out = DEFAULT_SPD
+                else:
+                    spd_out = speed_ctrl.update(left_lms, aspect=aspect)
+                    pinch_r = speed_ctrl.current_ratio()
 
-            spd_out = spd
             if CALIBRATE_MODE:
                 dir_label, dir_conf, spd_out = 0, 0.0, 0
                 if pinch_r is not None:

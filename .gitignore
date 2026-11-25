@@ -20,14 +20,5 @@ env/
 # *.csv
 .DS_Store
 
-# Test & draft files
-test_*.html
-test_*.py
-
-# Superpowers internal logs and debug files
-docs/superpowers/
-.superpowers/
-debug_*.png
-crop*.png
-temp_*
-
+# Backups
+*.bak
