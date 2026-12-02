@@ -16,9 +16,8 @@ Tài liệu này cung cấp toàn bộ thông số linh kiện, bảng ánh xạ
 | 6 | Khung xe | Khung xe mica 4 bánh kèm ốc vít và trụ đồng cố định | 01 | Khung bệ cơ khí nâng đỡ toàn bộ hệ thống |
 | 7 | Nguồn cấp động cơ | 2 cell pin Li-ion 18650 mắc nối tiếp, điện áp danh định 7.4V kèm khay pin | 01 | Cấp năng lượng riêng cho mạch công suất L298N |
 | 8 | Còi báo động | Buzzer 5V | 01 | Phát tín hiệu âm thanh cảnh báo va chạm |
-| 9 | Đèn LED báo trạng thái | LED đơn màu đỏ đường kính 5mm kèm điện trở hạn dòng 220 Ohm | 01 | Báo hiệu trạng thái hoạt động và phản hồi kiểm thử |
-| 10 | Dây nối mạch | Dây cắm breadboard đực - cái, cái - cái, đực - đực | 01 bộ | Kết nối tín hiệu giữa các module |
-| 11 | Công tắc chuyển đổi nguồn | Switch on/off | 01 | Bật/tắt nguồn hệ thống |
+| 9 | Dây nối mạch | Dây cắm breadboard đực - cái, cái - cái, đực - đực | 01 bộ | Kết nối tín hiệu giữa các module |
+| 10 | Công tắc chuyển đổi nguồn | Switch on/off | 01 | Bật/tắt nguồn hệ thống |
 
 
 ---
@@ -35,16 +34,20 @@ Sử dụng dải chân Digital D2 đến D5 liên tiếp ở góc phải bo Yol
 * Cọc OUT1 và OUT2 nối song song 2 động cơ phía bên trái.
 * Cọc OUT3 và OUT4 nối song song 2 động cơ phía bên phải.
 
-### 2.2. Kết Nối Bus I2C Dùng Chung
+### 2.2. Kết Nối Bus I2C 
 
-Cảm biến Laser VL53L0X và màn hình OLED SSD1306 dùng chung đường truyền I2C chuẩn của Yolo UNO:
+Để tránh xung đột và nghẽn bus I2C, màn hình OLED và cảm biến Laser VL53L0X được tách ra 2 bus I2C phần cứng độc lập trên Yolo UNO:
 
-* Chân SDA của VL53L0X và SSD1306 nối chung vào cọc SDA (GPIO 11 hoặc A4) hoặc cắm trực tiếp vào các cổng Grove I2C màu đỏ trên bo Yolo UNO.
-* Chân SCL của VL53L0X và SSD1306 nối chung vào cọc SCL (GPIO 12 hoặc A5) hoặc cắm trực tiếp vào các cổng Grove I2C màu đỏ trên bo Yolo UNO.
-* Chân VIN hoặc VCC của cả hai linh kiện nối vào cọc 3.3V trên Yolo UNO.
-* Chân GND của cả hai linh kiện nối vào cọc GND trên Yolo UNO.
-* Chân XSHUT của cảm biến VL53L0X nối vào mức logic cao 3.3V để kích hoạt cảm biến.
-* Địa chỉ I2C phần cứng: Màn hình OLED SSD1306 là 0x3C, Cảm biến Laser VL53L0X là 0x29.
+* **Bus OLED SSD1306 @ 400kHz:**
+  * `SDA` nối vào cọc **`SDA` (GPIO 11 / A4)** trên Yolo UNO.
+  * `SCL`/`SCK` nối vào cọc **`SCL` (GPIO 12 / A5)** trên Yolo UNO.
+* **Bus Laser ToF VL53L0X @ 100kHz:**
+  * `SDA` nối vào cọc **`D6` (GPIO 9)** trên Yolo UNO.
+  * `SCL` nối vào cọc **`D7` (GPIO 10)** trên Yolo UNO.
+* **Nguồn 3.3V & GND (Lưu ý thứ tự chân bị đảo giữa 2 module):**
+  * Trên **GY-VL53L0X (mạch xanh):** thứ tự là **`VIN` – `GND` – `SCL` – `SDA`** $\rightarrow$ nối `VIN` vào **`3V3`**, `GND` vào **`GND`**.
+  * Trên **OLED 0.96":** thứ tự là **`GND` – `VDD` – `SCK` – `SDA`** $\rightarrow$ nối `VDD` vào **`3V3`**, `GND` vào **`GND`**.
+* **Lưu ý:** Khi lắp lên khung xe chạy thật, hãy hàn chắc chân header và cố định đầu giắc bằng keo nến/băng keo để tránh rung lắc làm chớp nguồn bus I2C.
 
 ### 2.3. Kết Nối Thiết Bị Cảnh Báo
 
