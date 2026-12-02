@@ -8,7 +8,7 @@
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  Serial.println("\n=== SMART CAR FIRMWARE S3 KHOI DONG ===");
+  Serial.println("\n--- SMART CAR FIRMWARE S3 - OTA v2.0 ---");
   Serial.flush();
 
   // 1. Khoi tao dong co L298N (ngat toan bo xung ban dau)

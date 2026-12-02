@@ -1,5 +1,6 @@
 #include <WiFi.h>
 #include <WebServer.h>
+#include <Update.h>
 #include <math.h>
 #include "web_portal.h"
 #include "motor_controller.h"
@@ -729,6 +730,49 @@ void webPortalInit() {
   server.on("/", handleRoot);
   server.on("/api/data", handleApiData);
   server.on("/cmd", handleCmd);
+  server.on("/update", HTTP_GET, []() {
+    String html =
+      "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<title>OTA Firmware Update</title>"
+      "<style>body{background:#181425;color:#fff;font-family:monospace;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0}"
+      ".box{background:#262b44;border:4px solid #000;padding:24px;max-width:420px;width:90%;text-align:center}"
+      "h2{color:#feae34;margin-bottom:12px}.cfg{background:#1e2236;border:2px solid #000;padding:10px;margin:12px 0;font-size:13px;text-align:left;color:#63c74d}"
+      "input[type=file]{margin:16px 0;color:#fff}"
+      "button{background:#63c74d;color:#000;border:3px solid #000;padding:10px 20px;font-weight:bold;cursor:pointer}</style></head>"
+      "<body><div class='box'><h2>OTA FIRMWARE UPDATE</h2>"
+      "<div class='cfg'><b>Current Safety &amp; Control Config:</b><br>"
+      "• Brake Distance: " + String(DANGER_DISTANCE_CM, 1) + " cm<br>"
+      "• Turn Inner Ratio: " + String(TURN_INNER_RATIO, 2) + "<br>"
+      "• Watchdog Timeout: " + String(WATCHDOG_TIMEOUT_MS) + " ms</div>"
+      "<form method='POST' action='/update' enctype='multipart/form-data'>"
+      "<input type='file' name='update' accept='.bin' required><br>"
+      "<button type='submit'>UPLOAD &amp; FLASH</button></form></div></body></html>";
+    server.send(200, "text/html", html);
+  });
+  server.on("/update", HTTP_POST, []() {
+    server.sendHeader("Connection", "close");
+    server.send(200, "text/plain", Update.hasError() ? "OTA FAILED!" : "OTA SUCCESS! Rebooting...");
+    delay(500);
+    ESP.restart();
+  }, []() {
+    HTTPUpload& upload = server.upload();
+    if (upload.status == UPLOAD_FILE_START) {
+      Serial.printf("[OTA] Start: %s\n", upload.filename.c_str());
+      if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        Update.printError(Serial);
+      }
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+      if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+        Update.printError(Serial);
+      }
+    } else if (upload.status == UPLOAD_FILE_END) {
+      if (Update.end(true)) {
+        Serial.printf("[OTA] Success: %u bytes. Rebooting...\n", upload.totalSize);
+      } else {
+        Update.printError(Serial);
+      }
+    }
+  });
   server.begin();
 
   Serial.println("May chu Web Portal da san sang hoat dong.");

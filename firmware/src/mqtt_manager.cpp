@@ -1,4 +1,5 @@
 #include <WiFi.h>
+#include <HTTPUpdate.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include "mqtt_manager.h"
@@ -29,6 +30,17 @@ static void onMqttMessage(char* topic, byte* payload, unsigned int length) {
     msg += (char)payload[i];
   }
   msg.trim();
+
+  if (String(topic) == "smartcar/ota") {
+    motorStop();
+    Serial.printf("\n[OTA MQTT] Dang tai firmware tu: %s\n", msg.c_str());
+    WiFiClient otaClient;
+    t_httpUpdate_return ret = httpUpdate.update(otaClient, msg);
+    if (ret == HTTP_UPDATE_FAILED) {
+      Serial.printf("[OTA MQTT] That bai (%d): %s\n", httpUpdate.getLastError(), httpUpdate.getLastErrorString().c_str());
+    }
+    return;
+  }
 
   Serial.printf(">>> [MQTT CMD] Nhan lenh tu AI Gateway: '%s'\n", msg.c_str());
 
@@ -79,7 +91,8 @@ static void reconnectNonBlocking() {
     if (mqttClient.connect(clientId.c_str())) {
       Serial.println("\n[MQTT] >>> DA KET NOI THANH CONG TOI MOSQUITTO BROKER! <<<");
       mqttClient.subscribe(MQTT_TOPIC_COMMAND);
-      Serial.printf("[MQTT] Da subscribe vao topic: '%s'\n", MQTT_TOPIC_COMMAND);
+      mqttClient.subscribe("smartcar/ota");
+      Serial.printf("[MQTT] Da subscribe vao topic: '%s' va 'smartcar/ota'\n", MQTT_TOPIC_COMMAND);
     } else {
       Serial.printf("[MQTT THAT BAI] Khong the ket noi toi Broker! Ma loi state = %d\n", mqttClient.state());
     }
