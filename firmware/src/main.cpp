@@ -27,19 +27,21 @@ void setup() {
 }
 
 void loop() {
-  // 1. Xu ly yeu cau Web Portal HMI
+  unsigned long t0 = millis();
   webPortalHandle();
-
-  // 2. Doc cam bien Laser ToF va render thong so len OLED
+  unsigned long t1 = millis();
   sensorUpdate(getLocalIP(), motorGetStateName(), motorGetSpeed());
-
-  // 3. Kiem tra Watchdog 400ms va phanh khan cap ToF
+  unsigned long t2 = millis();
   motorUpdateWatchdog(sensorGetDistance());
-
-  // 4. Xu ly ket noi MQTT va ban Telemetry len he thong
+  unsigned long t3 = millis();
   mqttHandle();
   mqttPublishTelemetry(sensorGetDistance(), motorGetDirection(), motorGetSpeed(), motorGetStateName());
 
-  // Giai nhiet cho CPU loi kep ESP32
+  unsigned long totalMs = millis() - t0;
+  if (totalMs >= 40) {
+    Serial.printf("[PERF WARN] loop=%lums (web=%lu, sensor=%lu, motor=%lu)\n",
+                  totalMs, t1 - t0, t2 - t1, t3 - t2);
+  }
+
   delay(2);
 }

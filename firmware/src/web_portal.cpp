@@ -1,12 +1,13 @@
 #include <WiFi.h>
-#include <WebServer.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
 #include <math.h>
 #include "web_portal.h"
 #include "motor_controller.h"
 #include "display_sensor.h"
 #include "config.h"
 
-static WebServer server(80);
+static AsyncWebServer server(80);
 
 static bool ledState = false;
 static bool buzzerState = false;
@@ -40,7 +41,6 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Car Telemetry & Control</title>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg: #181425;
@@ -531,11 +531,14 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       'stop': 'STOPPED'
     };
 
+    let lastCmdMs = 0;
+
     function handleMotion(action) {
       if (isBraked && action !== 'stop') {
         alert('Emergency brake is active! Release brake before moving.');
         return;
       }
+      lastCmdMs = Date.now();
       // Optimistic update: Cap nhat giao dien ngay tuc khac trong 0ms
       const label = motionLabels[action] || action.toUpperCase();
       document.getElementById('valState').innerText = label;
@@ -610,24 +613,25 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     }
 
     function pollData() {
+      if (Date.now() - lastCmdMs < 600) return;
       fetch('/api/data')
         .then(r => r.json())
         .then(d => updateUI(d))
         .catch(() => {});
     }
 
-    setInterval(pollData, 1500);
+    setInterval(pollData, 3000);
     pollData();
   </script>
 </body>
 </html>
 )rawliteral";
 
-static void handleRoot() {
-  server.send_P(200, "text/html; charset=utf-8", PAGE_HTML);
+static void handleRoot(AsyncWebServerRequest *request) {
+  request->send(200, "text/html; charset=utf-8", PAGE_HTML);
 }
 
-static void handleApiData() {
+static void handleApiData(AsyncWebServerRequest *request) {
   float dist = getEffectiveDistance();
   String json = "{";
   json += "\"distance\":" + String(dist, 1) + ",";
@@ -639,18 +643,17 @@ static void handleApiData() {
   json += "\"ip\":\"" + WiFi.localIP().toString() + "\"";
   json += "}";
 
-  server.send(200, "application/json", json);
+  request->send(200, "application/json", json);
 }
 
-static void handleCmd() {
-  if (!server.hasArg("action")) {
-    server.send(400, "application/json", "{\"status\":\"error\",\"message\":\"Thieu action\"}");
+static void handleCmd(AsyncWebServerRequest *request) {
+  if (!request->hasParam("action")) {
+    request->send(400, "application/json", "{\"status\":\"error\",\"message\":\"Thieu action\"}");
     return;
   }
 
-  String act = server.arg("action");
-  Serial.printf(">>> [WEB CMD] Nhan duoc yeu cau: '%s'\n", act.c_str());
-  Serial.flush();
+  String act = request->getParam("action")->value();
+  Serial.printf(">>> [WEB CMD t=%lu] Nhan duoc yeu cau: '%s'\n", millis(), act.c_str());
 
   if (act == "brake_toggle") {
     motorSetEmergencyBrake(!motorIsEmergencyBrake());
@@ -662,8 +665,11 @@ static void handleCmd() {
     applyMotion(act);
   } else if (act == "led_toggle") {
     ledState = !ledState;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    rgbLedWrite(YOLO_UNO_LED_PIN, 0, ledState ? 120 : 0, ledState ? 255 : 0);
+#else
     digitalWrite(LED_PIN, ledState ? HIGH : LOW);
-    digitalWrite(YOLO_UNO_LED_PIN, ledState ? HIGH : LOW);
+#endif
     Serial.printf(">>> [PERIPHERAL] LED = %d\n", ledState);
   } else if (act == "buzzer_toggle") {
     buzzerState = !buzzerState;
@@ -671,15 +677,14 @@ static void handleCmd() {
     Serial.printf(">>> [PERIPHERAL] BUZZER = %d\n", buzzerState);
   }
 
-  // Tra ve ngay chuoi JSON ngan gon de giai phong socket HTTP ngay tuc khac (<1ms)
-  server.send(200, "application/json", "{\"status\":\"ok\"}");
+  request->send(200, "application/json", "{\"status\":\"ok\"}");
 }
 
 void webPortalInit() {
+#if !defined(CONFIG_IDF_TARGET_ESP32S3)
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
-  pinMode(YOLO_UNO_LED_PIN, OUTPUT);
-  digitalWrite(YOLO_UNO_LED_PIN, LOW);
+#endif
 
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
@@ -690,7 +695,20 @@ void webPortalInit() {
   WiFi.setSleep(false);
   delay(100);
 
+#if USE_STATIC_IP
+  IPAddress localIp(STATIC_IP_ADDR);
+  IPAddress gateway(STATIC_GW_ADDR);
+  IPAddress subnet(STATIC_SUBNET_ADDR);
+  IPAddress dns(STATIC_DNS_ADDR);
+  if (!WiFi.config(localIp, gateway, subnet, dns)) {
+    Serial.println("[WIFI WARN] Cau hinh IP tinh that bai, chuyen ve DHCP!");
+  } else {
+    Serial.printf("\n[WIFI] Da cau hinh IP tinh: %s\n", localIp.toString().c_str());
+  }
+  Serial.println("Dang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "' (Static IP)...");
+#else
   Serial.println("\nDang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "' (DHCP)...");
+#endif
   Serial.flush();
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
@@ -726,16 +744,16 @@ void webPortalInit() {
     Serial.flush();
   }
 
-  server.on("/", handleRoot);
-  server.on("/api/data", handleApiData);
-  server.on("/cmd", handleCmd);
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/api/data", HTTP_GET, handleApiData);
+  server.on("/cmd", HTTP_GET, handleCmd);
   server.begin();
 
-  Serial.println("May chu Web Portal da san sang hoat dong.");
+  Serial.println("May chu Async Web Portal da san sang hoat dong.");
 }
 
 void webPortalHandle() {
-  server.handleClient();
+  // AsyncWebServer chay hoan toan bat dong bo, 0ms blocking trong loop()
 }
 
 void webPortalSetDistance(float cm) {}

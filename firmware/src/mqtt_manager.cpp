@@ -10,6 +10,13 @@ static PubSubClient mqttClient(wifiClient);
 static unsigned long lastReconnectAttempt = 0;
 static unsigned long lastTelemetryTime = 0;
 
+static portMUX_TYPE telemetryMux = portMUX_INITIALIZER_UNLOCKED;
+static volatile bool telemetryPending = false;
+static float pendingDistCm = -1.0f;
+static int pendingDir = 0;
+static int pendingSpd = 0;
+static char pendingState[24] = "STOPPED";
+
 static int parseDirectionString(const String& str) {
   String s = str;
   s.toUpperCase();
@@ -24,6 +31,10 @@ static int parseDirectionString(const String& str) {
 }
 
 static void onMqttMessage(char* topic, byte* payload, unsigned int length) {
+  if (motorIsAutoLocked()) {
+    return;
+  }
+
   String msg = "";
   for (unsigned int i = 0; i < length; i++) {
     msg += (char)payload[i];
@@ -93,25 +104,55 @@ static void mqttTask(void *pvParameters) {
         reconnectNonBlocking();
       } else {
         mqttClient.loop();
+
+        // Gui telemetry ngay tren Core 0 de tranh xung dot socket PubSubClient voi Core 1
+        bool shouldPublish = false;
+        float distSnapshot = -1.0f;
+        int dirSnapshot = 0;
+        int spdSnapshot = 0;
+        char stateSnapshot[24];
+
+        portENTER_CRITICAL(&telemetryMux);
+        if (telemetryPending) {
+          telemetryPending = false;
+          shouldPublish = true;
+          distSnapshot = pendingDistCm;
+          dirSnapshot = pendingDir;
+          spdSnapshot = pendingSpd;
+          strncpy(stateSnapshot, pendingState, sizeof(stateSnapshot) - 1);
+          stateSnapshot[sizeof(stateSnapshot) - 1] = '\0';
+        }
+        portEXIT_CRITICAL(&telemetryMux);
+
+        if (shouldPublish) {
+          StaticJsonDocument<192> doc;
+          doc["dist"] = round(distSnapshot * 10) / 10.0f;
+          doc["dir"] = dirSnapshot;
+          doc["spd"] = spdSnapshot;
+          doc["state"] = stateSnapshot;
+          doc["rssi"] = WiFi.RSSI();
+          doc["ip"] = WiFi.localIP().toString();
+
+          char buffer[192];
+          size_t n = serializeJson(doc, buffer);
+          mqttClient.publish(MQTT_TOPIC_TELEMETRY, buffer, n);
+        }
       }
     }
-    vTaskDelay(pdMS_TO_TICKS(20)); // Nhuong CPU cho Core 0
+    vTaskDelay(pdMS_TO_TICKS(5)); // Nhip 5ms nhan lenh Auto tuc thi
   }
 }
 
 void mqttInit() {
+  wifiClient.setNoDelay(true);
   mqttClient.setServer(MQTT_BROKER_HOST, MQTT_BROKER_PORT);
   mqttClient.setCallback(onMqttMessage);
 
-  // KHOI TAO FREERTOS TASK TACH BIET TREN CORE 0:
-  // Giup MQTT chay doc lap hoan toan, du mat mang hay timeout cung KHONG BAO GIO lam treo Web Server tren Core 1!
   xTaskCreatePinnedToCore(mqttTask, "MqttTask", 4096, NULL, 1, NULL, 0);
   Serial.println("[MQTT] Da khoi tao FreeRTOS Task tren Core 0!");
 }
 
-void mqttHandle() {
-  // MQTT da chay doc lap tren Core 0 qua FreeRTOS Task, ham nay de trong de Core 1 ranh rang 100% cho Web Server
-}
+void mqttHandle() {}
 
 void mqttPublishTelemetry(float distanceCm, int dir, int spd, const String& stateStr) {
   if (!mqttClient.connected()) return;
@@ -120,15 +161,12 @@ void mqttPublishTelemetry(float distanceCm, int dir, int spd, const String& stat
   if (now - lastTelemetryTime < MQTT_TELEMETRY_INTERVAL_MS) return;
   lastTelemetryTime = now;
 
-  StaticJsonDocument<192> doc;
-  doc["dist"] = round(distanceCm * 10) / 10.0f;
-  doc["dir"] = dir;
-  doc["spd"] = spd;
-  doc["state"] = stateStr;
-  doc["rssi"] = WiFi.RSSI();
-  doc["ip"] = WiFi.localIP().toString();
-
-  char buffer[192];
-  size_t n = serializeJson(doc, buffer);
-  mqttClient.publish(MQTT_TOPIC_TELEMETRY, buffer, n);
+  portENTER_CRITICAL(&telemetryMux);
+  pendingDistCm = distanceCm;
+  pendingDir = dir;
+  pendingSpd = spd;
+  strncpy(pendingState, stateStr.c_str(), sizeof(pendingState) - 1);
+  pendingState[sizeof(pendingState) - 1] = '\0';
+  telemetryPending = true;
+  portEXIT_CRITICAL(&telemetryMux);
 }
