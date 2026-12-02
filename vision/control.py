@@ -38,8 +38,8 @@ PINCH_MAX = 1.60
 PINCH_EMA_ALPHA = 0.40
 MISSING_FRAMES_TOL = 3
 
-DIR_WINDOW = 5
-DIR_MIN_VOTES = 4
+DIR_WINDOW = 4
+DIR_MIN_VOTES = 3
 DIR_MIN_CONF = 0.60
 HAND_RESET_FRAMES = 3
 
@@ -167,6 +167,7 @@ def run():
 
     last_send_time = 0.0
     last_gesture = None
+    last_speed = 0
 
     mp_hands = mp.solutions.hands
     mp_draw = mp.solutions.drawing_utils
@@ -264,7 +265,8 @@ def run():
             )
 
             now = time.time()
-            if dir_name != last_gesture or (now - last_send_time) >= 0.25:
+            speed_changed = abs(spd_out - last_speed) >= 5 and (now - last_send_time) >= 0.08
+            if dir_name != last_gesture or speed_changed or (now - last_send_time) >= 0.25:
                 if send_data_to_car_and_server:
                     try:
                         send_data_to_car_and_server(dir_name, spd_out)
@@ -281,6 +283,7 @@ def run():
                     except Exception:
                         pass
                 last_gesture = dir_name
+                last_speed = spd_out
                 last_send_time = now
 
             cv2.imshow("Smart Car Control - q: quit", frame)

@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 import time
@@ -7,6 +8,17 @@ from threading import Lock
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
+
+
+class _PollingAccessFilter(logging.Filter):
+    """Hide high-frequency UI polling endpoints from uvicorn access logs."""
+
+    def filter(self, record):
+        msg = record.getMessage()
+        return "/api/status" not in msg and "/api/events" not in msg
+
+
+logging.getLogger("uvicorn.access").addFilter(_PollingAccessFilter())
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
@@ -444,12 +456,13 @@ async def video_feed():
                             update_status(mode="AUTO")
                             add_event("INFO", "Hand gesture active -> Mode: AUTO")
                     if dir_name != last_gesture or spd_out != last_speed or (now - last_send_time) >= 0.25:
+                        mqtt_ok = False
                         if send_data_to_car_and_server:
                             try:
-                                send_data_to_car_and_server(dir_name, spd_out)
+                                mqtt_ok = bool(send_data_to_car_and_server(dir_name, spd_out))
                             except Exception:
-                                pass
-                        update_status(gesture=dir_name, speed=spd_out, mqtt="OK")
+                                mqtt_ok = False
+                        update_status(gesture=dir_name, speed=spd_out, mqtt="OK" if mqtt_ok else "OFFLINE")
                         if dir_name != last_gesture or spd_out != last_speed:
                             add_event("INFO", f"Gesture: {dir_name} | speed={spd_out}%")
                         last_gesture = dir_name
