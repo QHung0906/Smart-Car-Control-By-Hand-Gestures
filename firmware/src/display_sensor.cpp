@@ -74,8 +74,11 @@ void sensorFlushTinymlWindow() {
 }
 
 static void executeFlushTinymlWindow() {
+  float fillMm = (hasTof && currentDistanceCm > 0.0f)
+                   ? constrain(currentDistanceCm * 10.0f, 0.0f, 2000.0f)
+                   : 2000.0f;
   for (int i = 0; i < TINYML_WINDOW_SIZE; i++) {
-    tofWindow[i] = 2000.0f;
+    tofWindow[i] = fillMm;
   }
   tofSampleCount = TINYML_WINDOW_SIZE;
   tinymlRawLabel = "normal";
