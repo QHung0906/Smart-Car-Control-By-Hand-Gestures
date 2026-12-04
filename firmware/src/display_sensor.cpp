@@ -5,6 +5,7 @@
 #include <VL53L0X.h>
 #include "display_sensor.h"
 #include "tinyml_inference.h"
+#include "web_portal.h"
 #include "config.h"
 
 // OLED dung Wire (400kHz), Laser VL53L0X dung Wire1 doc lap tren ESP32-S3 (100kHz)
@@ -321,7 +322,7 @@ static void renderOled(const String& ipStr, const String& motionStr, int speedPc
     display.print(currentDistanceCm, 1);
     display.print(" cm ");
 
-    if (currentDistanceCm < DANGER_DISTANCE_CM) {
+    if (currentDistanceCm < g_dangerDistanceCm) {
       display.print("[NGUY HIEM]");
     } else if (currentDistanceCm < SAFE_DISTANCE_CM) {
       display.print("[CANH BAO]");
@@ -352,7 +353,7 @@ static void renderLcd1602(const String& ipStr, const String& motionStr, int spee
   else if (shortDir == "PHANH_KHAN_CAP") shortDir = "BRAKE";
 
   snprintf(line1, sizeof(line1), "%-5s %3d%% %4.1f", shortDir.c_str(), speedPct, currentDistanceCm);
-  if (currentDistanceCm < DANGER_DISTANCE_CM) {
+  if (currentDistanceCm < g_dangerDistanceCm) {
     snprintf(line2, sizeof(line2), "!! NGUY HIEM !! ");
   } else {
     String ipText = ipStr.length() > 0 ? ipStr : "Connecting...";

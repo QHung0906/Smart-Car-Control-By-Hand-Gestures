@@ -1,6 +1,8 @@
 #include <WiFi.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
+#include <Update.h>
+#include <Preferences.h>
 #include <math.h>
 #include "web_portal.h"
 #include "motor_controller.h"
@@ -8,23 +10,40 @@
 #include "config.h"
 
 static AsyncWebServer server(80);
+static Preferences prefs;
+
+float g_dangerDistanceCm = DANGER_DISTANCE_CM;
+float g_turnInnerRatio = TURN_INNER_RATIO;
+unsigned long g_watchdogTimeoutMs = WATCHDOG_TIMEOUT_MS;
+int g_manualSpeed = 100;
+String g_wifiSsid = WIFI_SSID;
+String g_wifiPass = WIFI_PASSWORD;
+String g_staticIp = "192.168.137.100";
+bool g_useStaticIp = (USE_STATIC_IP != 0);
+unsigned long g_rebootAt = 0;
+int g_mapFwd = DIR_FORWARD;
+int g_mapBack = DIR_BACKWARD;
+int g_mapLeft = DIR_FORWARD_LEFT;
+int g_mapRight = DIR_FORWARD_RIGHT;
+int g_ledBrightness = 100;
+int g_buzzerVolume = 100;
 
 static bool ledState = false;
 static bool buzzerState = false;
 
 static void applyMotion(const String& action) {
   if (action == "forward") {
-    motorSetManualCommand(DIR_FORWARD, 100);
+    motorSetManualCommand(g_mapFwd, g_manualSpeed);
   } else if (action == "backward") {
-    motorSetManualCommand(DIR_BACKWARD, 100);
+    motorSetManualCommand(g_mapBack, g_manualSpeed);
   } else if (action == "forward_left" || action == "left") {
-    motorSetManualCommand(DIR_FORWARD_LEFT, 100);
+    motorSetManualCommand(g_mapLeft, g_manualSpeed);
   } else if (action == "forward_right" || action == "right") {
-    motorSetManualCommand(DIR_FORWARD_RIGHT, 100);
+    motorSetManualCommand(g_mapRight, g_manualSpeed);
   } else if (action == "backward_left") {
-    motorSetManualCommand(DIR_BACKWARD_LEFT, 100);
+    motorSetManualCommand(DIR_BACKWARD_LEFT, g_manualSpeed);
   } else if (action == "backward_right") {
-    motorSetManualCommand(DIR_BACKWARD_RIGHT, 100);
+    motorSetManualCommand(DIR_BACKWARD_RIGHT, g_manualSpeed);
   } else if (action == "stop") {
     motorStop();
   }
@@ -666,14 +685,14 @@ static void handleCmd(AsyncWebServerRequest *request) {
   } else if (act == "led_toggle") {
     ledState = !ledState;
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-    rgbLedWrite(YOLO_UNO_LED_PIN, 0, ledState ? 120 : 0, ledState ? 255 : 0);
+    rgbLedWrite(YOLO_UNO_LED_PIN, 0, ledState ? (g_ledBrightness * 120 / 100) : 0, ledState ? (g_ledBrightness * 255 / 100) : 0);
 #else
-    digitalWrite(LED_PIN, ledState ? HIGH : LOW);
+    analogWrite(LED_PIN, ledState ? (g_ledBrightness * 255 / 100) : 0);
 #endif
     Serial.printf(">>> [PERIPHERAL] LED = %d\n", ledState);
   } else if (act == "buzzer_toggle") {
     buzzerState = !buzzerState;
-    digitalWrite(BUZZER_PIN, buzzerState ? HIGH : LOW);
+    analogWrite(BUZZER_PIN, buzzerState ? (g_buzzerVolume * 255 / 100) : 0);
     Serial.printf(">>> [PERIPHERAL] BUZZER = %d\n", buzzerState);
   }
 
@@ -691,33 +710,81 @@ void webPortalInit() {
 
   delay(100);
 
+  prefs.begin("smartcar", false);
+  g_dangerDistanceCm = prefs.getFloat("brake", DANGER_DISTANCE_CM);
+  g_turnInnerRatio = prefs.getFloat("turn", TURN_INNER_RATIO);
+  g_manualSpeed = prefs.getInt("mspd", 100);
+  g_wifiSsid = prefs.getString("ssid", WIFI_SSID);
+  g_wifiPass = prefs.getString("pass", WIFI_PASSWORD);
+  IPAddress defaultIp(STATIC_IP_ADDR);
+  g_staticIp = prefs.getString("ip", defaultIp.toString());
+  g_useStaticIp = prefs.getBool("uip", USE_STATIC_IP != 0);
+  g_mapFwd = prefs.getInt("mf", DIR_FORWARD);
+  g_mapBack = prefs.getInt("mb", DIR_BACKWARD);
+  g_mapLeft = prefs.getInt("ml", DIR_FORWARD_LEFT);
+  g_mapRight = prefs.getInt("mr", DIR_FORWARD_RIGHT);
+  g_ledBrightness = constrain(prefs.getInt("led", 100), 0, 100);
+  g_buzzerVolume = constrain(prefs.getInt("buz", 100), 0, 100);
+
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   delay(100);
 
-#if USE_STATIC_IP
-  IPAddress localIp(STATIC_IP_ADDR);
-  IPAddress gateway(STATIC_GW_ADDR);
-  IPAddress subnet(STATIC_SUBNET_ADDR);
-  IPAddress dns(STATIC_DNS_ADDR);
-  if (!WiFi.config(localIp, gateway, subnet, dns)) {
-    Serial.println("[WIFI WARN] Cau hinh IP tinh that bai, chuyen ve DHCP!");
+  if (g_useStaticIp) {
+    IPAddress localIp;
+    if (!localIp.fromString(g_staticIp)) localIp = defaultIp;
+    IPAddress gateway(localIp[0], localIp[1], localIp[2], 1);
+    IPAddress subnet(STATIC_SUBNET_ADDR);
+    IPAddress dns = gateway;
+    if (!WiFi.config(localIp, gateway, subnet, dns)) {
+      Serial.println("[WIFI WARN] Cau hinh IP tinh that bai, chuyen ve DHCP!");
+    } else {
+      Serial.printf("\n[WIFI] Da cau hinh IP tinh: %s\n", localIp.toString().c_str());
+    }
+    Serial.println("Dang ket noi vao mang Wi-Fi: '" + g_wifiSsid + "' (Static IP)...");
   } else {
-    Serial.printf("\n[WIFI] Da cau hinh IP tinh: %s\n", localIp.toString().c_str());
+    Serial.println("\nDang ket noi vao mang Wi-Fi: '" + g_wifiSsid + "' (DHCP)...");
   }
-  Serial.println("Dang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "' (Static IP)...");
-#else
-  Serial.println("\nDang ket noi vao mang Wi-Fi: '" + String(WIFI_SSID) + "' (DHCP)...");
-#endif
   Serial.flush();
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(g_wifiSsid.c_str(), g_wifiPass.c_str());
 
   int retries = 0;
-  while (WiFi.status() != WL_CONNECTED && retries < 40) {
+  while (WiFi.status() != WL_CONNECTED && retries < 20) {
     delay(500);
     Serial.print(".");
     Serial.flush();
     retries++;
+  }
+
+  if (WiFi.status() != WL_CONNECTED &&
+      (g_wifiSsid != WIFI_SSID || g_wifiPass != WIFI_PASSWORD || g_staticIp != defaultIp.toString() || g_useStaticIp != (USE_STATIC_IP != 0))) {
+    Serial.println("\n[WIFI FALLBACK] Ket noi that bai sau 10s! Quay ve cau hinh mac dinh trong config.h...");
+    prefs.remove("ssid");
+    prefs.remove("pass");
+    prefs.remove("ip");
+    prefs.remove("uip");
+    g_wifiSsid = WIFI_SSID;
+    g_wifiPass = WIFI_PASSWORD;
+    g_staticIp = defaultIp.toString();
+    g_useStaticIp = (USE_STATIC_IP != 0);
+    WiFi.disconnect(true);
+    delay(100);
+#if USE_STATIC_IP
+    IPAddress gw(STATIC_GW_ADDR);
+    IPAddress sn(STATIC_SUBNET_ADDR);
+    IPAddress dns(STATIC_DNS_ADDR);
+    WiFi.config(defaultIp, gw, sn, dns);
+#else
+    WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+#endif
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    retries = 0;
+    while (WiFi.status() != WL_CONNECTED && retries < 20) {
+      delay(500);
+      Serial.print(".");
+      Serial.flush();
+      retries++;
+    }
   }
 
   if (WiFi.status() == WL_CONNECTED) {
@@ -747,13 +814,109 @@ void webPortalInit() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/data", HTTP_GET, handleApiData);
   server.on("/cmd", HTTP_GET, handleCmd);
+
+  server.on("/api/save_config", HTTP_GET, [](AsyncWebServerRequest *request) {
+    bool needReboot = false;
+    if (request->hasParam("ssid")) { String v = request->getParam("ssid")->value(); if (v != g_wifiSsid) { g_wifiSsid = v; prefs.putString("ssid", v); needReboot = true; } }
+    if (request->hasParam("pass")) { String v = request->getParam("pass")->value(); if (v != g_wifiPass) { g_wifiPass = v; prefs.putString("pass", v); needReboot = true; } }
+    if (request->hasParam("ip")) { String v = request->getParam("ip")->value(); if (v != g_staticIp) { g_staticIp = v; prefs.putString("ip", v); needReboot = true; } }
+    if (request->hasParam("uip")) { bool v = (request->getParam("uip")->value() == "1"); if (v != g_useStaticIp) { g_useStaticIp = v; prefs.putBool("uip", v); needReboot = true; } }
+    if (request->hasParam("brake")) { g_dangerDistanceCm = constrain(request->getParam("brake")->value().toFloat(), 5.0f, 100.0f); prefs.putFloat("brake", g_dangerDistanceCm); }
+    if (request->hasParam("turn")) { g_turnInnerRatio = constrain(request->getParam("turn")->value().toFloat(), 0.0f, 1.0f); prefs.putFloat("turn", g_turnInnerRatio); }
+    if (request->hasParam("mspd")) { g_manualSpeed = constrain(request->getParam("mspd")->value().toInt(), 20, 100); prefs.putInt("mspd", g_manualSpeed); }
+    if (request->hasParam("mf")) { g_mapFwd = request->getParam("mf")->value().toInt(); prefs.putInt("mf", g_mapFwd); }
+    if (request->hasParam("mb")) { g_mapBack = request->getParam("mb")->value().toInt(); prefs.putInt("mb", g_mapBack); }
+    if (request->hasParam("ml")) { g_mapLeft = request->getParam("ml")->value().toInt(); prefs.putInt("ml", g_mapLeft); }
+    if (request->hasParam("mr")) { g_mapRight = request->getParam("mr")->value().toInt(); prefs.putInt("mr", g_mapRight); }
+    if (request->hasParam("led")) { g_ledBrightness = constrain(request->getParam("led")->value().toInt(), 0, 100); prefs.putInt("led", g_ledBrightness); }
+    if (request->hasParam("buz")) { g_buzzerVolume = constrain(request->getParam("buz")->value().toInt(), 0, 100); prefs.putInt("buz", g_buzzerVolume); }
+    request->send(200, "text/plain", needReboot ? "REBOOT" : "OK");
+    if (needReboot) { g_rebootAt = millis() + 800; }
+  });
+
+  server.on("/update", HTTP_GET, [](AsyncWebServerRequest *request) {
+    auto opts = [](int sel) {
+      String o = "";
+      o += "<option value='1'" + String(sel == 1 ? " selected" : "") + ">FORWARD</option>";
+      o += "<option value='2'" + String(sel == 2 ? " selected" : "") + ">BACKWARD</option>";
+      o += "<option value='3'" + String(sel == 3 ? " selected" : "") + ">LEFT</option>";
+      o += "<option value='4'" + String(sel == 4 ? " selected" : "") + ">RIGHT</option>";
+      return o;
+    };
+    String html =
+      "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<title>Smart Car - Settings &amp; OTA</title>"
+      "<style>body{background:#181425;color:#fff;font-family:monospace;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:16px}"
+      ".wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:780px;width:100%}"
+      ".box{background:#262b44;border:4px solid #000;padding:20px;box-shadow:5px 5px 0 #000}"
+      "h2{color:#feae34;margin:0 0 14px;font-size:15px}"
+      ".row{display:flex;justify-content:space-between;align-items:center;background:#1e2236;border:2px solid #000;padding:7px 10px;margin-bottom:8px;font-size:13px}"
+      ".row input,.row select{width:130px;background:#0f121d;border:2px solid #000;color:#63c74d;padding:4px 6px;text-align:right;font-family:monospace}"
+      "input[type=file]{margin:14px 0;color:#fff;width:100%}"
+      "button{border:3px solid #000;padding:11px;font-weight:bold;cursor:pointer;width:100%;font-family:monospace}"
+      ".btn-save{background:#0095e9;color:#fff;margin-top:6px}.btn-ota{background:#63c74d;color:#000}"
+      "@media(max-width:680px){.wrap{grid-template-columns:1fr}}</style></head>"
+      "<body><div class='wrap'>"
+      "<div class='box'><h2>SYSTEM SETTINGS (LIVE)</h2>"
+      "<div class='row'><span>Wi-Fi SSID</span><input id='ss' type='text' value='" + g_wifiSsid + "'></div>"
+      "<div class='row'><span>Wi-Fi Pass</span><input id='pw' type='text' value='" + g_wifiPass + "'></div>"
+      "<div class='row'><span>Use Static IP</span><input id='ui' type='checkbox'" + String(g_useStaticIp ? " checked" : "") + " style='width:20px;height:20px'></div>"
+      "<div class='row'><span>Static IP</span><input id='ip' type='text' value='" + g_staticIp + "'></div>"
+      "<div class='row'><span>Brake Dist (cm)</span><input id='b' type='number' step='0.5' value='" + String(g_dangerDistanceCm, 1) + "'></div>"
+      "<div class='row'><span>Turn Ratio</span><input id='t' type='number' step='0.05' value='" + String(g_turnInnerRatio, 2) + "'></div>"
+      "<div class='row'><span>Manual Spd (%)</span><input id='m' type='number' step='5' value='" + String(g_manualSpeed) + "'></div>"
+      "<div class='row'><span>LED Bright (%)</span><input id='ld' type='number' min='0' max='100' step='5' value='" + String(g_ledBrightness) + "'></div>"
+      "<div class='row'><span>Buzzer Vol (%)</span><input id='bz' type='number' min='0' max='100' step='5' value='" + String(g_buzzerVolume) + "'></div>"
+      "<div class='row'><span>Btn FWD &rarr;</span><select id='mf'>" + opts(g_mapFwd) + "</select></div>"
+      "<div class='row'><span>Btn BACK &rarr;</span><select id='mb'>" + opts(g_mapBack) + "</select></div>"
+      "<div class='row'><span>Btn LEFT &rarr;</span><select id='ml'>" + opts(g_mapLeft) + "</select></div>"
+      "<div class='row'><span>Btn RIGHT &rarr;</span><select id='mr'>" + opts(g_mapRight) + "</select></div>"
+      "<button class='btn-save' onclick='saveCfg()'>SAVE CONFIG</button>"
+      "<div id='msg' style='margin-top:8px;color:#63c74d;font-size:12px'></div></div>"
+      "<div class='box'><h2>OTA FIRMWARE (.BIN)</h2>"
+      "<form method='POST' action='/update' enctype='multipart/form-data'>"
+      "<input type='file' name='update' accept='.bin' required>"
+      "<button class='btn-ota' type='submit'>UPLOAD &amp; FLASH</button></form></div>"
+      "</div><script>async function saveCfg(){const q=`ssid=${encodeURIComponent(ss.value)}&pass=${encodeURIComponent(pw.value)}&uip=${ui.checked?1:0}&ip=${encodeURIComponent(ip.value)}&brake=${b.value}&turn=${t.value}&mspd=${m.value}&led=${ld.value}&buz=${bz.value}&mf=${mf.value}&mb=${mb.value}&ml=${ml.value}&mr=${mr.value}`;"
+      "const r=await fetch('/api/save_config?'+q);const txt=await r.text();msg.textContent=txt==='REBOOT'?'Saved! Rebooting with new Wi-Fi/IP...':(r.ok?'Saved! Applied immediately!':'Save failed');}</script></body></html>";
+    request->send(200, "text/html", html);
+  });
+  server.on("/update", HTTP_POST, [](AsyncWebServerRequest *request) {
+    bool ok = !Update.hasError();
+    AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", ok ? "OTA SUCCESS! Rebooting..." : "OTA FAILED!");
+    response->addHeader("Connection", "close");
+    request->send(response);
+    if (ok) {
+      delay(500);
+      ESP.restart();
+    }
+  }, [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+    if (!index) {
+      Serial.printf("[OTA] Start: %s\n", filename.c_str());
+      if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        Update.printError(Serial);
+      }
+    }
+    if (!Update.hasError() && Update.write(data, len) != len) {
+      Update.printError(Serial);
+    }
+    if (final) {
+      if (Update.end(true)) {
+        Serial.printf("[OTA] Success: %u bytes. Rebooting...\n", index + len);
+      } else {
+        Update.printError(Serial);
+      }
+    }
+  });
   server.begin();
 
   Serial.println("May chu Async Web Portal da san sang hoat dong.");
 }
 
 void webPortalHandle() {
-  // AsyncWebServer chay hoan toan bat dong bo, 0ms blocking trong loop()
+  if (g_rebootAt != 0 && millis() >= g_rebootAt) {
+    ESP.restart();
+  }
 }
 
 void webPortalSetDistance(float cm) {}

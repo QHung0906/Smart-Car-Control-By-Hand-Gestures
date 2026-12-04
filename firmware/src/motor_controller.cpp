@@ -1,5 +1,6 @@
 #include "motor_controller.h"
 #include "display_sensor.h"
+#include "web_portal.h"
 #include "config.h"
 
 static int currentDirection = DIR_STOP;
@@ -75,7 +76,7 @@ void motorStop() {
 }
 
 static bool isHardDangerNow(float distCm) {
-  return sensorIsHardwareConnected() && distCm > 0.0f && distCm < DANGER_DISTANCE_CM;
+  return sensorIsHardwareConnected() && distCm > 0.0f && distCm < g_dangerDistanceCm;
 }
 
 static bool applyDriveCommand(int dir, int spd, bool sharpPivot = false) {
@@ -89,7 +90,7 @@ static bool applyDriveCommand(int dir, int spd, bool sharpPivot = false) {
 
   // Map 1..100% into MOTOR_MIN_PWM_DUTY..255 so L298N + TT gearbox can overcome static friction at low speed.
   int duty = map(spd, 1, 100, MOTOR_MIN_PWM_DUTY, 255);
-  int innerDuty = sharpPivot ? 0 : (int)(duty * TURN_INNER_RATIO);
+  int innerDuty = sharpPivot ? 0 : (int)(duty * g_turnInnerRatio);
 
   switch (dir) {
     case DIR_FORWARD:
@@ -261,7 +262,7 @@ void motorUpdateWatchdog(float currentDistanceCm) {
 
   // 1. Kiem tra Watchdog binh thuong
   if (currentDirection != DIR_STOP) {
-    unsigned long timeout = isManualControl ? 15000 : WATCHDOG_TIMEOUT_MS;
+    unsigned long timeout = isManualControl ? 15000 : g_watchdogTimeoutMs;
     if (now - lastCommandTime > timeout) {
       motorStop();
       return;
