@@ -44,15 +44,12 @@ Sử dụng dải chân Digital D2 đến D5 liên tiếp ở góc phải bo Yol
 * **Bus Laser ToF VL53L0X @ 100kHz:**
   * `SDA` nối vào cọc **`D6` (GPIO 9)** trên Yolo UNO.
   * `SCL` nối vào cọc **`D7` (GPIO 10)** trên Yolo UNO.
-* **Nguồn 3.3V & GND (Lưu ý thứ tự chân bị đảo giữa 2 module):**
-  * Trên **GY-VL53L0X (mạch xanh):** thứ tự là **`VIN` – `GND` – `SCL` – `SDA`** $\rightarrow$ nối `VIN` vào **`3V3`**, `GND` vào **`GND`**.
-  * Trên **OLED 0.96":** thứ tự là **`GND` – `VDD` – `SCK` – `SDA`** $\rightarrow$ nối `VDD` vào **`3V3`**, `GND` vào **`GND`**.
 * **Lưu ý:** Khi lắp lên khung xe chạy thật, hãy hàn chắc chân header và cố định đầu giắc bằng keo nến/băng keo để tránh rung lắc làm chớp nguồn bus I2C.
 
 ### 2.3. Kết Nối Thiết Bị Cảnh Báo
 
 * Cực dương Buzzer nối vào cọc D9 (GPIO 18) trên Yolo UNO, cực âm nối GND.
-* Đèn LED: Sử dụng trực tiếp đèn LED tích hợp sẵn trên bo tại cọc D13 (GPIO 48), hoặc nối LED ngoài vào cọc A1 (GPIO 2) qua điện trở 220 Ohm xuống GND.
+* Đèn LED: Sử dụng trực tiếp Neopixel RGB tích hợp sẵn trên bo Yolo UNO tại GPIO 45.
 
 ---
 
