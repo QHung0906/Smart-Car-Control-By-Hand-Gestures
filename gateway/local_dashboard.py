@@ -49,7 +49,7 @@ try:
     )
     VISION_AVAILABLE = True
 except Exception as e:
-    print(f"[WARN] Vision module unavailable in local_dashboard: {e}")
+    logging.getLogger("smartcar.dashboard").warning("Vision module unavailable: %s", e)
     VISION_AVAILABLE = False
 
 app = FastAPI(

@@ -1,4 +1,7 @@
+import json
+import logging
 import os
+import socket
 import sys
 import time
 import math
@@ -27,9 +30,9 @@ except ImportError:
     update_status = None
 
 
-CALIBRATE_MODE = False
-DEBUG_PRINT_STATE = False
 DEFAULT_SPD = 50
+UDP_TARGET = ("127.0.0.1", 5005)
+logger = logging.getLogger("smartcar.vision")
 
 CAMERA_INDEX = 0
 
@@ -168,6 +171,7 @@ def run():
     last_send_time = 0.0
     last_gesture = None
     last_speed = 0
+    udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     mp_hands = mp.solutions.hands
     mp_draw = mp.solutions.drawing_utils
@@ -180,7 +184,7 @@ def run():
 
     cap = cv2.VideoCapture(CAMERA_INDEX)
     if not cap.isOpened():
-        print(f"[!] Không mở được camera {CAMERA_INDEX}")
+        logger.error("Cannot open camera index %d", CAMERA_INDEX)
         return
 
     try:
@@ -213,22 +217,10 @@ def run():
                 if left_lms is None:
                     pinch_r = None
                     speed_ctrl.ema.reset()
-                    # Khi chi gio 1 tay phai: chay mac dinh DEFAULT_SPD = 50%
-                    if dir_label == 0:  # STOP
-                        spd_out = 0
-                    else:
-                        spd_out = DEFAULT_SPD
+                    spd_out = 0 if dir_label == 0 else DEFAULT_SPD
                 else:
                     spd_out = speed_ctrl.update(left_lms, aspect=aspect)
                     pinch_r = speed_ctrl.current_ratio()
-
-            if CALIBRATE_MODE:
-                dir_label, dir_conf, spd_out = 0, 0.0, 0
-                if pinch_r is not None:
-                    print(f"pinch_ratio={pinch_r:.4f}  [MIN={PINCH_MIN}, MAX={PINCH_MAX}]")
-
-            if DEBUG_PRINT_STATE:
-                print(f"dir={dir_label} spd={spd_out}")
 
             if results.multi_hand_landmarks:
                 for hlm in results.multi_hand_landmarks:
@@ -264,6 +256,12 @@ def run():
                 2,
             )
 
+            try:
+                udp_payload = json.dumps({"dir": int(dir_label), "spd": int(spd_out)}).encode()
+                udp_sock.sendto(udp_payload, UDP_TARGET)
+            except OSError:
+                pass
+
             now = time.time()
             speed_changed = abs(spd_out - last_speed) >= 5 and (now - last_send_time) >= 0.08
             if dir_name != last_gesture or speed_changed or (now - last_send_time) >= 0.25:
@@ -291,6 +289,7 @@ def run():
                 break
 
     finally:
+        udp_sock.close()
         cap.release()
         cv2.destroyAllWindows()
         hands.close()
