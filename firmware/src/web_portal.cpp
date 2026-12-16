@@ -14,7 +14,6 @@ static Preferences prefs;
 
 float g_dangerDistanceCm = DANGER_DISTANCE_CM;
 float g_turnInnerRatio = TURN_INNER_RATIO;
-unsigned long g_watchdogTimeoutMs = WATCHDOG_TIMEOUT_MS;
 int g_manualSpeed = 100;
 String g_wifiSsid = WIFI_SSID;
 String g_wifiPass = WIFI_PASSWORD;
@@ -47,10 +46,6 @@ static void applyMotion(const String& action) {
   } else if (action == "stop") {
     motorStop();
   }
-}
-
-static float getEffectiveDistance() {
-  return sensorGetDistance();
 }
 
 const char PAGE_HTML[] PROGMEM = R"rawliteral(
@@ -651,7 +646,7 @@ static void handleRoot(AsyncWebServerRequest *request) {
 }
 
 static void handleApiData(AsyncWebServerRequest *request) {
-  float dist = getEffectiveDistance();
+  float dist = sensorGetDistance();
   String json = "{";
   json += "\"distance\":" + String(dist, 1) + ",";
   json += "\"brake\":" + String(motorIsEmergencyBrake() ? "true" : "false") + ",";
@@ -672,42 +667,28 @@ static void handleCmd(AsyncWebServerRequest *request) {
   }
 
   String act = request->getParam("action")->value();
-  Serial.printf(">>> [WEB CMD t=%lu] Nhan duoc yeu cau: '%s'\n", millis(), act.c_str());
 
   if (act == "brake_toggle") {
     motorSetEmergencyBrake(!motorIsEmergencyBrake());
-    Serial.printf(">>> [BRAKE] Trang thai phanh khan cap: %s\n", motorIsEmergencyBrake() ? "DA KHOA" : "DA MO KHOA");
-  } else if (act == "forward" || act == "backward" || 
-             act == "forward_left" || act == "forward_right" || 
-             act == "backward_left" || act == "backward_right" || 
+  } else if (act == "forward" || act == "backward" ||
+             act == "forward_left" || act == "forward_right" ||
+             act == "backward_left" || act == "backward_right" ||
              act == "left" || act == "right" || act == "stop") {
     applyMotion(act);
   } else if (act == "led_toggle") {
     ledState = !ledState;
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-    rgbLedWrite(YOLO_UNO_LED_PIN, 0, ledState ? (g_ledBrightness * 120 / 100) : 0, ledState ? (g_ledBrightness * 255 / 100) : 0);
-#else
-    analogWrite(LED_PIN, ledState ? (g_ledBrightness * 255 / 100) : 0);
-#endif
-    Serial.printf(">>> [PERIPHERAL] LED = %d\n", ledState);
+    rgbLedWrite(ONBOARD_LED_PIN, 0, ledState ? (g_ledBrightness * 120 / 100) : 0, ledState ? (g_ledBrightness * 255 / 100) : 0);
   } else if (act == "buzzer_toggle") {
     buzzerState = !buzzerState;
     analogWrite(BUZZER_PIN, buzzerState ? (g_buzzerVolume * 255 / 100) : 0);
-    Serial.printf(">>> [PERIPHERAL] BUZZER = %d\n", buzzerState);
   }
 
   request->send(200, "application/json", "{\"status\":\"ok\"}");
 }
 
 void webPortalInit() {
-#if !defined(CONFIG_IDF_TARGET_ESP32S3)
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
-#endif
-
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
-
   delay(100);
 
   prefs.begin("smartcar", false);
@@ -737,28 +718,20 @@ void webPortalInit() {
     IPAddress subnet(STATIC_SUBNET_ADDR);
     IPAddress dns = gateway;
     if (!WiFi.config(localIp, gateway, subnet, dns)) {
-      Serial.println("[WIFI WARN] Cau hinh IP tinh that bai, chuyen ve DHCP!");
-    } else {
-      Serial.printf("\n[WIFI] Da cau hinh IP tinh: %s\n", localIp.toString().c_str());
+      Serial.println("[WIFI WARN] Static IP config failed, falling back to DHCP.");
     }
-    Serial.println("Dang ket noi vao mang Wi-Fi: '" + g_wifiSsid + "' (Static IP)...");
-  } else {
-    Serial.println("\nDang ket noi vao mang Wi-Fi: '" + g_wifiSsid + "' (DHCP)...");
   }
-  Serial.flush();
   WiFi.begin(g_wifiSsid.c_str(), g_wifiPass.c_str());
 
   int retries = 0;
   while (WiFi.status() != WL_CONNECTED && retries < 20) {
     delay(500);
-    Serial.print(".");
-    Serial.flush();
     retries++;
   }
 
   if (WiFi.status() != WL_CONNECTED &&
       (g_wifiSsid != WIFI_SSID || g_wifiPass != WIFI_PASSWORD || g_staticIp != defaultIp.toString() || g_useStaticIp != (USE_STATIC_IP != 0))) {
-    Serial.println("\n[WIFI FALLBACK] Ket noi that bai sau 10s! Quay ve cau hinh mac dinh trong config.h...");
+    Serial.println("[WIFI] Stored credentials failed, reverting to defaults.");
     prefs.remove("ssid");
     prefs.remove("pass");
     prefs.remove("ip");
@@ -781,34 +754,15 @@ void webPortalInit() {
     retries = 0;
     while (WiFi.status() != WL_CONNECTED && retries < 20) {
       delay(500);
-      Serial.print(".");
-      Serial.flush();
       retries++;
     }
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    WiFi.setSleep(false); // Tat che do ngu Wi-Fi de phan hoi lenh Web ngay tuc thi (<3ms)
-    Serial.println("\n[OK] Ket noi Wi-Fi thanh cong!");
-    Serial.print(">>> DIA CHI IP TRUY CAP WEB PORTAL: http://");
-    Serial.print(WiFi.localIP());
-    Serial.println(" <<<");
-    Serial.flush();
+    WiFi.setSleep(false);
+    Serial.printf("[WIFI] Connected: http://%s\n", WiFi.localIP().toString().c_str());
   } else {
-    Serial.print("\nKet noi Wi-Fi that bai! Ma trang thai: ");
-    Serial.println(WiFi.status());
-    Serial.println("Quet cac mang 2.4GHz xung quanh de kiem tra:");
-    Serial.flush();
-    int n = WiFi.scanNetworks();
-    if (n == 0) {
-      Serial.println("  (Khong tim thay mang 2.4GHz nao!)");
-    } else {
-      for (int i = 0; i < n && i < 8; ++i) {
-        Serial.print("  - SSID: '"); Serial.print(WiFi.SSID(i));
-        Serial.print("' (RSSI: "); Serial.print(WiFi.RSSI(i)); Serial.println(" dBm)");
-      }
-    }
-    Serial.flush();
+    Serial.printf("[WIFI ERROR] Connect failed (status=%d)\n", WiFi.status());
   }
 
   server.on("/", HTTP_GET, handleRoot);
@@ -909,8 +863,6 @@ void webPortalInit() {
     }
   });
   server.begin();
-
-  Serial.println("May chu Async Web Portal da san sang hoat dong.");
 }
 
 void webPortalHandle() {
@@ -918,8 +870,6 @@ void webPortalHandle() {
     ESP.restart();
   }
 }
-
-void webPortalSetDistance(float cm) {}
 
 float webPortalGetDistance() {
   return sensorGetDistance();

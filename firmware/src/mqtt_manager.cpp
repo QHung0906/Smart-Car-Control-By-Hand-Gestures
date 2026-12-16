@@ -41,16 +41,12 @@ static void onMqttMessage(char* topic, byte* payload, unsigned int length) {
   }
   msg.trim();
 
-  Serial.printf(">>> [MQTT CMD] Nhan lenh tu AI Gateway: '%s'\n", msg.c_str());
-
   int dir = DIR_STOP;
   int spd = 100;
 
-  // 1. Dinh dang JSON tu Gateway/Cloud (vd: {"dir": "FORWARD", "spd": 80})
   if (msg.startsWith("{") && msg.endsWith("}")) {
     StaticJsonDocument<256> doc;
-    DeserializationError err = deserializeJson(doc, payload, length);
-    if (!err) {
+    if (!deserializeJson(doc, payload, length)) {
       if (doc["dir"].is<int>()) {
         dir = doc["dir"].as<int>();
       } else if (doc["dir"].is<const char*>()) {
@@ -58,46 +54,35 @@ static void onMqttMessage(char* topic, byte* payload, unsigned int length) {
       }
       spd = doc["spd"] | 50;
     }
-  } 
-  // 2. Dinh dang thô tu Script_Gateway_Bridge.py (vd: "Forward:50" hoac "Stop:0")
-  else if (msg.indexOf(':') != -1) {
+  } else if (msg.indexOf(':') != -1) {
     int colonIdx = msg.indexOf(':');
-    String gesture = msg.substring(0, colonIdx);
-    String speedStr = msg.substring(colonIdx + 1);
-    dir = parseDirectionString(gesture);
-    spd = speedStr.toInt();
+    dir = parseDirectionString(msg.substring(0, colonIdx));
+    spd = msg.substring(colonIdx + 1).toInt();
     if (spd <= 0 && dir != DIR_STOP) spd = 50;
-  } 
-  // 3. Chuoi don le (vd: "FORWARD", "STOP")
-  else {
+  } else {
     dir = parseDirectionString(msg);
   }
 
-  Serial.printf("[MQTT EXEC] Dir = %d (%s), Speed = %d\n", dir, motorGetStateName().c_str(), spd);
-  motorSetCommand(dir, spd, true); // true = Stream AI (co Watchdog an toan 400ms)
+  motorSetCommand(dir, spd, true);
 }
 
 static void reconnectNonBlocking() {
-  if (WiFi.status() != WL_CONNECTED) return;
-  if (mqttClient.connected()) return;
+  if (WiFi.status() != WL_CONNECTED || mqttClient.connected()) return;
 
   unsigned long now = millis();
   if (now - lastReconnectAttempt > 5000) {
     lastReconnectAttempt = now;
-
     String clientId = String(MQTT_CLIENT_ID) + "_" + String((uint32_t)ESP.getEfuseMac(), HEX);
-    Serial.printf("[MQTT] Dang thu ket noi toi Broker %s:%d...\n", MQTT_BROKER_HOST, MQTT_BROKER_PORT);
     if (mqttClient.connect(clientId.c_str())) {
-      Serial.println("\n[MQTT] >>> DA KET NOI THANH CONG TOI MOSQUITTO BROKER! <<<");
       mqttClient.subscribe(MQTT_TOPIC_COMMAND);
-      Serial.printf("[MQTT] Da subscribe vao topic: '%s'\n", MQTT_TOPIC_COMMAND);
+      Serial.printf("[MQTT] Connected to %s:%d\n", MQTT_BROKER_HOST, MQTT_BROKER_PORT);
     } else {
-      Serial.printf("[MQTT THAT BAI] Khong the ket noi toi Broker! Ma loi state = %d\n", mqttClient.state());
+      Serial.printf("[MQTT ERROR] Connect failed (state=%d)\n", mqttClient.state());
     }
   }
 }
 
-static void mqttTask(void *pvParameters) {
+static void mqttTask(void* pvParameters) {
   while (true) {
     if (WiFi.status() == WL_CONNECTED) {
       if (!mqttClient.connected()) {
@@ -105,7 +90,6 @@ static void mqttTask(void *pvParameters) {
       } else {
         mqttClient.loop();
 
-        // Gui telemetry ngay tren Core 0 de tranh xung dot socket PubSubClient voi Core 1
         bool shouldPublish = false;
         float distSnapshot = -1.0f;
         int dirSnapshot = 0;
@@ -139,7 +123,7 @@ static void mqttTask(void *pvParameters) {
         }
       }
     }
-    vTaskDelay(pdMS_TO_TICKS(5)); // Nhip 5ms nhan lenh Auto tuc thi
+    vTaskDelay(pdMS_TO_TICKS(5));
   }
 }
 
@@ -147,12 +131,8 @@ void mqttInit() {
   wifiClient.setNoDelay(true);
   mqttClient.setServer(MQTT_BROKER_HOST, MQTT_BROKER_PORT);
   mqttClient.setCallback(onMqttMessage);
-
   xTaskCreatePinnedToCore(mqttTask, "MqttTask", 4096, NULL, 1, NULL, 0);
-  Serial.println("[MQTT] Da khoi tao FreeRTOS Task tren Core 0!");
 }
-
-void mqttHandle() {}
 
 void mqttPublishTelemetry(float distanceCm, int dir, int spd, const String& stateStr) {
   if (!mqttClient.connected()) return;

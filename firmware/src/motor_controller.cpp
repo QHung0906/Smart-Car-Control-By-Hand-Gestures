@@ -30,16 +30,12 @@ static void setOnboardLed(uint8_t r, uint8_t g, uint8_t b) {
   static int16_t lastG = -1;
   static int16_t lastB = -1;
   if (lastR == r && lastG == g && lastB == b) {
-    return; // Chi cap nhat RMT khi mau thuc su thay doi
+    return; // Only push RMT frame when color actually changes
   }
   lastR = r;
   lastG = g;
   lastB = b;
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
   rgbLedWrite(ONBOARD_LED_PIN, r, g, b);
-#else
-  digitalWrite(ONBOARD_LED_PIN, (r > 0 || g > 0 || b > 0) ? HIGH : LOW);
-#endif
 }
 
 static void applyPwm(int in1Duty, int in2Duty, int in3Duty, int in4Duty) {
@@ -58,9 +54,6 @@ void motorInit() {
   }
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
-#if !defined(CONFIG_IDF_TARGET_ESP32S3)
-  pinMode(ONBOARD_LED_PIN, OUTPUT);
-#endif
   setOnboardLed(0, 0, 0);
   motorStop();
 }
@@ -88,7 +81,7 @@ static bool applyDriveCommand(int dir, int spd, bool sharpPivot = false) {
   currentDirection = dir;
   currentSpeed = spd;
 
-  // Map 1..100% into MOTOR_MIN_PWM_DUTY..255 so L298N + TT gearbox can overcome static friction at low speed.
+  // Map 1..100% into MOTOR_MIN_PWM_DUTY..255 so L298N + TT gearbox can overcome static friction
   int duty = map(spd, 1, 100, MOTOR_MIN_PWM_DUTY, 255);
   int innerDuty = sharpPivot ? 0 : (int)(duty * g_turnInnerRatio);
 
@@ -131,7 +124,7 @@ void motorSetCommand(int dir, int spd, bool isStream) {
     return;
   }
 
-  // Che do Auto: chan lenh tien neu phia truoc <15cm hoac vua ne xong ma van vuong <25cm
+  // Block Auto forward commands while obstacle < 15cm or still < 25cm during post-avoid cooldown
   bool isFwd = (dir == DIR_FORWARD || dir == DIR_FORWARD_LEFT || dir == DIR_FORWARD_RIGHT);
   if (isStream && isFwd &&
       (hardDangerNow ||
@@ -145,7 +138,7 @@ void motorSetCommand(int dir, int spd, bool isStream) {
   isManualControl = !isStream;
   if (!isStream) {
     if (avoidPhase != AVOID_IDLE) {
-      avoidPhase = AVOID_IDLE; // Manual luon huy ngay moi pha Auto-Avoid
+      avoidPhase = AVOID_IDLE;
     }
     collisionWarningActive = false;
   }
@@ -157,7 +150,6 @@ void motorSetCommand(int dir, int spd, bool isStream) {
   }
 
   if (braked) {
-    Serial.println("[MOTOR CANH BAO] emergencyBrake DANG BAT! Xe bi tu choi chay!");
     motorStop();
     return;
   }
@@ -167,9 +159,8 @@ void motorSetCommand(int dir, int spd, bool isStream) {
     return;
   }
 
-  Serial.printf("[MOTOR] Dir=%s | Speed=%d%%\n", motorGetStateName().c_str(), currentSpeed);
   if (!collisionWarningActive) {
-    setOnboardLed(0, 120, 0); // Sang xanh la khi xe dang chay an toan
+    setOnboardLed(0, 120, 0);
   }
 }
 
@@ -191,7 +182,7 @@ static void updateAlertBlink(bool active) {
     lastAlertBlinkMs = millis();
     alertBlinkOn = !alertBlinkOn;
     digitalWrite(BUZZER_PIN, alertBlinkOn ? HIGH : LOW);
-    setOnboardLed(alertBlinkOn ? 255 : 0, 0, 0); // Chop nhay do canh bao nguy hiem
+    setOnboardLed(alertBlinkOn ? 255 : 0, 0, 0);
   }
 }
 
@@ -202,10 +193,9 @@ static void finishAutoAvoid() {
   collisionWarningActive = false;
   updateAlertBlink(false);
   setOnboardLed(0, 0, 0);
-  sensorFlushTinymlWindow(); // Xoa lich su crash cu tranh vong lap lui vo tan
+  sensorFlushTinymlWindow();
   avoidPhase = AVOID_COOLDOWN;
   avoidPhaseStartMs = millis();
-  Serial.println("[AUTO-AVOID] Hoan tat ne vat can -> Xoa buffer TinyML & Cooldown 1.5s.");
 }
 
 void motorUpdateWatchdog(float currentDistanceCm) {
@@ -213,13 +203,12 @@ void motorUpdateWatchdog(float currentDistanceCm) {
     avoidPhase = AVOID_IDLE;
     applyPwm(0, 0, 0, 0);
     updateAlertBlink(false);
-    setOnboardLed(255, 0, 0); // Phanh khan cap (Manual): Sang DO lien tuc, khong nhap nhay
+    setOnboardLed(255, 0, 0);
     return;
   }
 
   unsigned long now = millis();
 
-  // --- TRANG THAI TU LUI NE VAT CAN (KHONG CHAN) ---
   if (motorIsAutoAvoiding()) {
     unsigned long elapsed = now - avoidPhaseStartMs;
     updateAlertBlink(true);
@@ -231,19 +220,16 @@ void motorUpdateWatchdog(float currentDistanceCm) {
         avoidPhaseStartMs = now;
         portEXIT_CRITICAL(&motorMux);
         applyDriveCommand(DIR_BACKWARD, 75);
-        Serial.println("[AUTO-AVOID] Pha 2: Lui thang 75% tao khoang ho (600ms)...");
       }
     } else if (avoidPhase == AVOID_BACKWARD) {
       if (elapsed >= 600) {
         int turnDir = avoidTurnLeftNext ? DIR_BACKWARD_LEFT : DIR_BACKWARD_RIGHT;
-        avoidTurnLeftNext = !avoidTurnLeftNext; // Luan phien trai/phai de thoat goc tuong
+        avoidTurnLeftNext = !avoidTurnLeftNext;
         portENTER_CRITICAL(&motorMux);
         avoidPhase = AVOID_TURN_BACK;
         avoidPhaseStartMs = now;
         portEXIT_CRITICAL(&motorMux);
         applyDriveCommand(turnDir, 80, true);
-        Serial.printf("[AUTO-AVOID] Pha 3: %s 80%% (xoay gat) do duong thoang...\n",
-                      (turnDir == DIR_BACKWARD_LEFT) ? "Lui Re Trai" : "Lui Re Phai");
       }
     } else if (avoidPhase == AVOID_TURN_BACK) {
       bool frontClear = !sensorIsHardwareConnected() || (currentDistanceCm > 35.0f);
@@ -260,24 +246,21 @@ void motorUpdateWatchdog(float currentDistanceCm) {
     portEXIT_CRITICAL(&motorMux);
   }
 
-  // 1. Kiem tra Watchdog binh thuong
   if (currentDirection != DIR_STOP) {
-    unsigned long timeout = isManualControl ? 15000 : g_watchdogTimeoutMs;
+    unsigned long timeout = isManualControl ? 15000 : WATCHDOG_TIMEOUT_MS;
     if (now - lastCommandTime > timeout) {
       motorStop();
       return;
     }
   }
 
-  // 2. Kiem tra nguy hiem phia truoc:
-  // - Laser <15cm (hardDanger) o che do Auto (khong phai dang lui) -> Khoa cung Auto & tu dong lui/re tranh
-  // - TinyML CRASH (mlDanger) -> Chi nhap nhay DO + coi canh bao, khong tu lui xe
   bool hardDanger = isHardDangerNow(currentDistanceCm);
   bool mlDanger = sensorIsTinymlCrash();
   bool isReversing = (currentDirection == DIR_BACKWARD ||
                       currentDirection == DIR_BACKWARD_LEFT ||
                       currentDirection == DIR_BACKWARD_RIGHT);
 
+  // Only Auto mode hard distance (<15cm) triggers Auto-Avoid; TinyML crash warns via LED + buzzer only
   if (!isManualControl && !isReversing && (avoidPhase == AVOID_IDLE) && hardDanger) {
     portENTER_CRITICAL(&motorMux);
     collisionWarningActive = true;
@@ -288,12 +271,10 @@ void motorUpdateWatchdog(float currentDistanceCm) {
     portEXIT_CRITICAL(&motorMux);
     applyPwm(0, 0, 0, 0);
     updateAlertBlink(true);
-    Serial.printf("[AUTO-AVOID] Khoa Auto (HARD <15cm | dist=%.1f cm) -> Pha 1: Phanh khan!\n",
-                  currentDistanceCm);
+    Serial.printf("[AUTO-AVOID] Triggered at %.1f cm\n", currentDistanceCm);
     return;
   }
 
-  // Che do Manual la quyen cao nhat: sang XANH, tat coi va tat canh bao do khi dang dieu khien tay
   if (!isManualControl && (hardDanger || mlDanger)) {
     collisionWarningActive = true;
     updateAlertBlink(true);
@@ -314,7 +295,7 @@ void motorSetEmergencyBrake(bool brake) {
     avoidPhase = AVOID_IDLE;
     motorStop();
     updateAlertBlink(false);
-    setOnboardLed(255, 0, 0); // Sang DO lien tuc khi bat Emergency Brake
+    setOnboardLed(255, 0, 0);
   } else {
     updateAlertBlink(false);
     setOnboardLed(0, currentDirection == DIR_STOP ? 0 : 120, 0);

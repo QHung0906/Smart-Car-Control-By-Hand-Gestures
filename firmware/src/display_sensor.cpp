@@ -1,26 +1,17 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include <LiquidCrystal_I2C.h>
 #include <VL53L0X.h>
 #include "display_sensor.h"
 #include "tinyml_inference.h"
 #include "web_portal.h"
 #include "config.h"
 
-// OLED dung Wire (400kHz), Laser VL53L0X dung Wire1 doc lap tren ESP32-S3 (100kHz)
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  #define TOF_WIRE Wire1
-  static Adafruit_SSD1306 display(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire, -1, 400000UL, 400000UL);
-#else
-  #define TOF_WIRE Wire
-  static Adafruit_SSD1306 display(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire, -1, 100000UL, 100000UL);
-#endif
-static LiquidCrystal_I2C* lcd1602 = nullptr;
+// Separate Wire (400kHz) for OLED and Wire1 (100kHz) for VL53L0X to avoid I2C contention
+static Adafruit_SSD1306 display(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire, -1, 400000UL, 400000UL);
 static VL53L0X tofSensor;
 
 static volatile bool hasDisplay = false;
-static volatile bool hasLcd = false;
 static volatile bool hasTof = false;
 static volatile float currentDistanceCm = -1.0f;
 static unsigned long lastDisplayUpdate = 0;
@@ -28,14 +19,12 @@ static unsigned long lastSensorRead = 0;
 static unsigned long lastTofRetry = 0;
 static uint8_t tofErrorStreak = 0;
 
-// --- DONG BO DU LIEU AN TOAN GIUA CORE 0 (SensorTask) VA CORE 1 (Web/Motor) ---
 static portMUX_TYPE sensorMux = portMUX_INITIALIZER_UNLOCKED;
 static char sharedIp[24] = "";
 static char sharedMotion[24] = "STOPPED";
 static int sharedSpeed = 0;
 static volatile bool flushRequested = false;
 
-// --- BO DEM TINYML + PHYSICS GATE ---
 static float tofWindow[TINYML_WINDOW_SIZE];
 static int tofSampleCount = 0;
 static unsigned long lastTinymlInferMs = 0;
@@ -75,6 +64,7 @@ void sensorFlushTinymlWindow() {
 }
 
 static void executeFlushTinymlWindow() {
+  // Fill with current distance instead of 2000mm so stationary objects do not look like a sudden approach drop
   float fillMm = (hasTof && currentDistanceCm > 0.0f)
                    ? constrain(currentDistanceCm * 10.0f, 0.0f, 2000.0f)
                    : 2000.0f;
@@ -93,17 +83,17 @@ static void executeFlushTinymlWindow() {
 
 static bool initTofSafe() {
   for (int i = 0; i < 2; i++) {
-    TOF_WIRE.beginTransmission(VL53L0X_I2C_ADDR);
-    TOF_WIRE.write(0xC0);
-    if (TOF_WIRE.endTransmission() != 0 || TOF_WIRE.requestFrom((uint8_t)VL53L0X_I2C_ADDR, (uint8_t)1) != 1) {
+    Wire1.beginTransmission(VL53L0X_I2C_ADDR);
+    Wire1.write(0xC0);
+    if (Wire1.endTransmission() != 0 || Wire1.requestFrom((uint8_t)VL53L0X_I2C_ADDR, (uint8_t)1) != 1) {
       return false;
     }
-    if (TOF_WIRE.read() != 0xEE) {
+    if (Wire1.read() != 0xEE) {
       return false;
     }
   }
 
-  tofSensor.setBus(&TOF_WIRE);
+  tofSensor.setBus(&Wire1);
   tofSensor.setTimeout(80);
   if (!tofSensor.init()) {
     return false;
@@ -127,7 +117,6 @@ static bool initOledSafe() {
   display.setCursor(16, 12);
   display.println("SMART CAR S3");
   display.display();
-  Serial.println("OLED SSD1306 san sang.");
   return true;
 }
 
@@ -135,40 +124,25 @@ static void sensorTask(void* pvParameters);
 
 void sensorInit() {
 #if !ENABLE_SENSOR_AND_TINYML
-  Serial.println("[SENSOR] Tam tat I2C (OLED + Laser) va TinyML theo cau hinh.");
   return;
 #else
-  delay(200); // Cho chip ToF on dinh dien ap sau khi boot
+  delay(200);
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   Wire.setTimeOut(25);
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-  Wire.setClock(400000); // OLED chay rieng 400kHz nhanh gap 4 lan (~25ms/frame)
+  Wire.setClock(400000);
+
   Wire1.begin(TOF_I2C_SDA_PIN, TOF_I2C_SCL_PIN);
   Wire1.setTimeOut(25);
-  Wire1.setClock(100000); // Laser chay doc lap 100kHz tren D6/D7
-  Serial.printf("\n[I2C INIT] OLED Wire(SDA=%d,SCL=%d @400kHz) | Laser Wire1(SDA=%d,SCL=%d @100kHz)\n",
-                I2C_SDA_PIN, I2C_SCL_PIN, TOF_I2C_SDA_PIN, TOF_I2C_SCL_PIN);
-#else
-  Wire.setClock(100000);
-  Serial.printf("\n[I2C INIT] Wire(SDA=%d,SCL=%d @100kHz)\n", I2C_SDA_PIN, I2C_SCL_PIN);
-#endif
+  Wire1.setClock(100000);
 
-  // 1. Khoi tao OLED SSD1306 (neu co cam)
-  if (!initOledSafe()) {
-    Serial.println("Chua cam OLED SSD1306 (se tu dong thu lai...).");
+  initOledSafe();
+  hasTof = initTofSafe();
+  if (!hasTof) {
+    Serial.println("[LASER] VL53L0X not detected at boot, retrying in background.");
   }
 
-  // 2. Khoi tao Cam bien Laser ToF VL53L0X (Single-Shot Mode an toan)
-  if (initTofSafe()) {
-    hasTof = true;
-    Serial.println("[LASER] VL53L0X SAN SANG (Wire1 / Single-Shot)!");
-  } else {
-    Serial.println("[LASER] Chua thay VL53L0X! Se tu dong thu lai sau 2 giay...");
-  }
-
-  // Chay OLED + Laser + TinyML tren Task rieng o Core 0 de Core 1 phuc vu Web/Motor <1ms
+  // Run I2C sensors, OLED, and TinyML on Core 0 so Core 1 stays non-blocking for Web and Motor control
   xTaskCreatePinnedToCore(sensorTask, "SensorTask", 8192, NULL, 1, NULL, 0);
-  Serial.println("[SENSOR] Da khoi tao SensorTask doc lap tren Core 0!");
 #endif
 }
 
@@ -178,14 +152,12 @@ static unsigned long tofMeasureStartMs = 0;
 static void handleTofError(const char* reason, uint16_t raw, uint8_t i2cStatus) {
   tofMeasuring = false;
   tofErrorStreak++;
-  Serial.printf("[LASER ERROR] %s (raw=%u, i2c_status=%u, streak=%u)\n",
+  Serial.printf("[LASER ERROR] %s (raw=%u, i2c=%u, streak=%u)\n",
                 reason, raw, i2cStatus, tofErrorStreak);
   if (tofErrorStreak >= 2) {
     tofErrorStreak = 0;
     hasTof = initTofSafe();
-    if (hasTof) {
-      Serial.println("[AUTO-RECOVER] Da khoi phuc VL53L0X thanh cong!");
-    } else {
+    if (!hasTof) {
       currentDistanceCm = -1.0f;
       tinymlCrashGated = false;
     }
@@ -203,13 +175,12 @@ static void readTofSensor() {
       if (initTofSafe()) {
         hasTof = true;
         tofErrorStreak = 0;
-        Serial.println("\n[AUTO-RECONNECT] VL53L0X SAN SANG!");
       }
     }
     return;
   }
 
-  // Buoc 1: Kich phat do don (khong chan) moi 60ms
+  // Non-blocking 3-step single-shot state machine avoids busy-waiting on measurement completion
   if (!tofMeasuring) {
     if (now - lastSensorRead < 60) return;
     tofSensor.writeReg(VL53L0X::SYSRANGE_START, 0x01);
@@ -222,7 +193,6 @@ static void readTofSensor() {
     return;
   }
 
-  // Buoc 2: Kiem tra co xong chua (0ms blocking -> nhuong CPU ngay cho Web Portal)
   uint8_t irqStatus = tofSensor.readReg(VL53L0X::RESULT_INTERRUPT_STATUS);
   if (tofSensor.last_status != 0) {
     handleTofError("IRQ_I2C_ERR", 0, tofSensor.last_status);
@@ -235,7 +205,6 @@ static void readTofSensor() {
     return;
   }
 
-  // Buoc 3: Doc ket qua da san sang
   uint16_t distMm = tofSensor.readReg16Bit(VL53L0X::RESULT_RANGE_STATUS + 10);
   uint8_t i2cStatus = tofSensor.last_status;
   tofSensor.writeReg(VL53L0X::SYSTEM_INTERRUPT_CLEAR, 0x01);
@@ -257,7 +226,6 @@ static void readTofSensor() {
   }
   bool approachingLatched = (lastApproachMs != 0) && (now - lastApproachMs <= 600);
 
-  // Chay suy luan TinyML moi 250ms khi du 100 mau
   if (tofSampleCount >= TINYML_WINDOW_SIZE && (now - lastTinymlInferMs >= 250)) {
     lastTinymlInferMs = now;
     float conf = 0.0f;
@@ -338,34 +306,6 @@ static void renderOled(const String& ipStr, const String& motionStr, int speedPc
   display.display();
 }
 
-static void renderLcd1602(const String& ipStr, const String& motionStr, int speedPct) {
-  if (!hasLcd || lcd1602 == nullptr) return;
-  if (millis() - lastDisplayUpdate < 250) return;
-  lastDisplayUpdate = millis();
-
-  char line1[17];
-  char line2[17];
-
-  String shortDir = motionStr;
-  if (shortDir == "FORWARD") shortDir = "FWD";
-  else if (shortDir == "REVERSE") shortDir = "REV";
-  else if (shortDir == "STOPPED") shortDir = "STOP";
-  else if (shortDir == "PHANH_KHAN_CAP") shortDir = "BRAKE";
-
-  snprintf(line1, sizeof(line1), "%-5s %3d%% %4.1f", shortDir.c_str(), speedPct, currentDistanceCm);
-  if (currentDistanceCm < g_dangerDistanceCm) {
-    snprintf(line2, sizeof(line2), "!! NGUY HIEM !! ");
-  } else {
-    String ipText = ipStr.length() > 0 ? ipStr : "Connecting...";
-    snprintf(line2, sizeof(line2), "IP:%-13s", ipText.c_str());
-  }
-
-  lcd1602->setCursor(0, 0);
-  lcd1602->print(line1);
-  lcd1602->setCursor(0, 1);
-  lcd1602->print(line2);
-}
-
 static void sensorTask(void* pvParameters) {
   static unsigned long lastOledRetry = 0;
   while (true) {
@@ -389,14 +329,12 @@ static void sensorTask(void* pvParameters) {
 
     readTofSensor();
 
-    if (!hasDisplay && !hasLcd && (millis() - lastOledRetry >= 2000)) {
+    if (!hasDisplay && (millis() - lastOledRetry >= 2000)) {
       lastOledRetry = millis();
       initOledSafe();
     }
     if (hasDisplay) {
       renderOled(String(ipSnap), String(motionSnap), spdSnap);
-    } else if (hasLcd) {
-      renderLcd1602(String(ipSnap), String(motionSnap), spdSnap);
     }
 
     vTaskDelay(pdMS_TO_TICKS(15));
@@ -404,7 +342,6 @@ static void sensorTask(void* pvParameters) {
 }
 
 void sensorUpdate(const String& ipStr, const String& motionStr, int speedPct) {
-  // Core 1 chi cap nhat snapshot nhanh <0.01ms, khong cho I2C/OLED/TinyML
   portENTER_CRITICAL(&sensorMux);
   strncpy(sharedIp, ipStr.c_str(), sizeof(sharedIp) - 1);
   sharedIp[sizeof(sharedIp) - 1] = '\0';
@@ -430,7 +367,7 @@ bool sensorIsHardwareConnected() {
 
 bool displayIsHardwareConnected() {
   portENTER_CRITICAL(&sensorMux);
-  bool ok = hasDisplay || hasLcd;
+  bool ok = hasDisplay;
   portEXIT_CRITICAL(&sensorMux);
   return ok;
 }
