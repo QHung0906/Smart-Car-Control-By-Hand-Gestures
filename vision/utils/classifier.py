@@ -1,8 +1,11 @@
+import logging
 import os
 import joblib
 import json
 import numpy as np
 from .normalizer import normalize_landmarks, LABEL_NAMES
+
+logger = logging.getLogger("smartcar.classifier")
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_MODEL_PATH = os.path.join(BASE_DIR, "vision", "models", "gesture_classifier.pkl")
@@ -25,7 +28,7 @@ class GestureClassifier:
                 self.metadata = json.load(f)
         
         self.model_name = self.metadata.get("model_name", "Unknown Model")
-        print(f"[GestureClassifier] Da nap mo hinh: {self.model_name}")
+        logger.info("Loaded gesture model: %s", self.model_name)
 
     def predict(self, landmarks):
         """

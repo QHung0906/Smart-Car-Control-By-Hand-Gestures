@@ -1,9 +1,10 @@
+import json
+import logging
 import os
+import socket
 import sys
 import time
 import math
-import json
-import socket
 from collections import deque
 
 import cv2
@@ -29,9 +30,9 @@ except ImportError:
     update_status = None
 
 
-CALIBRATE_MODE = False
-DEBUG_PRINT_STATE = False
 DEFAULT_SPD = 50
+UDP_TARGET = ("127.0.0.1", 5005)
+logger = logging.getLogger("smartcar.vision")
 
 CAMERA_INDEX = 0
 
@@ -40,8 +41,8 @@ PINCH_MAX = 1.60
 PINCH_EMA_ALPHA = 0.40
 MISSING_FRAMES_TOL = 3
 
-DIR_WINDOW = 5
-DIR_MIN_VOTES = 4
+DIR_WINDOW = 4
+DIR_MIN_VOTES = 3
 DIR_MIN_CONF = 0.60
 HAND_RESET_FRAMES = 3
 
@@ -166,12 +167,11 @@ def run():
     speed_ctrl = SpeedController(PINCH_MIN, PINCH_MAX, PINCH_EMA_ALPHA)
     debouncer = GestureDebouncer(DIR_WINDOW, DIR_MIN_VOTES, DIR_MIN_CONF)
     right_missing = 0
-    spd_out = 0.0
 
     last_send_time = 0.0
     last_gesture = None
+    last_speed = 0
     udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    UDP_TARGET = ("127.0.0.1", 5005)
 
     mp_hands = mp.solutions.hands
     mp_draw = mp.solutions.drawing_utils
@@ -184,7 +184,7 @@ def run():
 
     cap = cv2.VideoCapture(CAMERA_INDEX)
     if not cap.isOpened():
-        print(f"[!] Không mở được camera {CAMERA_INDEX}")
+        logger.error("Cannot open camera index %d", CAMERA_INDEX)
         return
 
     try:
@@ -201,47 +201,26 @@ def run():
             results = hands.process(rgb)
             right_lms, left_lms = split_hands(results)
 
-            # --- DIRECTION ---
             if right_lms is None:
                 right_missing += 1
                 if right_missing >= HAND_RESET_FRAMES:
-                    debouncer.reset() 
+                    debouncer.reset()
                 dir_label, dir_conf = debouncer.label, debouncer.conf
+                spd_out = 0
+                pinch_r = None
+                speed_ctrl.ema.reset()
             else:
                 right_missing = 0
                 label_id, _, conf = classifier.predict(right_lms)
                 dir_label, dir_conf = debouncer.update(label_id, conf)
 
-            pinch_r = None
-            
-            if right_lms is None:
-                speed_ctrl.ema.reset()
-            else:
-                if dir_label == 0:
+                if left_lms is None:
+                    pinch_r = None
                     speed_ctrl.ema.reset()
-                    if spd_out > 0:
-                        spd_out = max(0, spd_out - 5)
+                    spd_out = 0 if dir_label == 0 else DEFAULT_SPD
                 else:
-                    if left_lms is None:
-                        speed_ctrl.ema.reset()
-                        if spd_out < DEFAULT_SPD:
-                            spd_out = min(DEFAULT_SPD, spd_out + 3)
-                        elif spd_out > DEFAULT_SPD:
-                            spd_out = max(DEFAULT_SPD, spd_out - 3)
-                    else:
-                        spd_out = speed_ctrl.update(left_lms, aspect=aspect)
-                        pinch_r = speed_ctrl.current_ratio()
-
-            if right_missing >= HAND_RESET_FRAMES and spd_out > 0:
-                spd_out = max(0, spd_out - 5)
-
-            if CALIBRATE_MODE:
-                dir_label, dir_conf, spd_out = 0, 0.0, 0
-                if pinch_r is not None:
-                    print(f"pinch_ratio={pinch_r:.4f}  [MIN={PINCH_MIN}, MAX={PINCH_MAX}]")
-
-            if DEBUG_PRINT_STATE:
-                print(f"dir={dir_label} spd={spd_out}")
+                    spd_out = speed_ctrl.update(left_lms, aspect=aspect)
+                    pinch_r = speed_ctrl.current_ratio()
 
             if results.multi_hand_landmarks:
                 for hlm in results.multi_hand_landmarks:
@@ -276,15 +255,16 @@ def run():
                 (0, 220, 0) if left_lms else (0, 80, 180),
                 2,
             )
-            
+
             try:
-                udp_data = json.dumps({"dir": int(dir_label), "spd": int(spd_out)}).encode()
-                udp_sock.sendto(udp_data, UDP_TARGET)
-            except Exception:
+                udp_payload = json.dumps({"dir": int(dir_label), "spd": int(spd_out)}).encode()
+                udp_sock.sendto(udp_payload, UDP_TARGET)
+            except OSError:
                 pass
 
             now = time.time()
-            if dir_name != last_gesture or (now - last_send_time) >= 0.25:
+            speed_changed = abs(spd_out - last_speed) >= 5 and (now - last_send_time) >= 0.08
+            if dir_name != last_gesture or speed_changed or (now - last_send_time) >= 0.25:
                 if send_data_to_car_and_server:
                     try:
                         send_data_to_car_and_server(dir_name, spd_out)
@@ -301,6 +281,7 @@ def run():
                     except Exception:
                         pass
                 last_gesture = dir_name
+                last_speed = spd_out
                 last_send_time = now
 
             cv2.imshow("Smart Car Control - q: quit", frame)
@@ -308,6 +289,7 @@ def run():
                 break
 
     finally:
+        udp_sock.close()
         cap.release()
         cv2.destroyAllWindows()
         hands.close()

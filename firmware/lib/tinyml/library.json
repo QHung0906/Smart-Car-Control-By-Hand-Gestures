@@ -1,0 +1,22 @@
+{
+  "name": "tinyml",
+  "version": "1.0.0",
+  "description": "Edge Impulse TinyML crash/stuck detection library for Smart Car",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "srcFilter": [
+      "+<*>",
+      "-<edge-impulse-sdk/porting/>",
+      "+<edge-impulse-sdk/porting/espressif/ei_classifier_porting.cpp>",
+      "+<edge-impulse-sdk/porting/espressif/debug_log.cpp>"
+    ],
+    "flags": [
+      "-Isrc",
+      "-DEI_PORTING_ARDUINO=0",
+      "-DEI_PORTING_ESPRESSIF=1",
+      "-DEIDSP_QUANTIZE_FILTERBANK=0",
+      "-DEI_CLASSIFIER_TFLITE_ENABLE_ESP_NN=0"
+    ]
+  }
+}

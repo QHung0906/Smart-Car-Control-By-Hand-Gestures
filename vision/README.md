@@ -1,34 +1,19 @@
-# Module Vision (Xử lý thị giác máy tính)
+# Module Vision
 
-Module này đảm nhận việc thu thập hình ảnh từ webcam, nhận diện cử chỉ tay  bằng Google MediaPipe và gửi dữ liệu điều khiển qua giao thức không dây (MQTT).
+Module đảm nhận thu thập dữ liệu bàn tay bằng MediaPipe, huấn luyện bộ phân loại cử chỉ, điều khiển xe theo thời gian thực và chạy mô phỏng 2D bằng Pygame.
 
----
+## Nhiệm Vụ Chính
 
-## Nhiệm vụ chính của Module
-1. **Thu thập dữ liệu**:
-   - Trích xuất 21 điểm mốc (landmarks) bàn tay điều hướng bằng MediaPipe.
-   - Chuẩn hóa tọa độ đưa về khoảng $[-1, 1]$ để triệt tiêu ảnh hưởng của khoảng cách đứng xa/gần.
-   - Lưu trữ tập dữ liệu dạng CSV vào thư mục `data/`.
+1. Thu thập dữ liệu: Trích xuất 21 điểm mốc bàn tay phải, chuẩn hóa tọa độ theo cổ tay và lưu thành 63 đặc trưng kèm nhãn vào `data/raw/`.
+2. Huấn luyện mô hình: Chạy `python vision/train.py` để so sánh các bộ phân loại và xuất mô hình Hist Gradient Boosting vào `models/gesture_classifier.pkl` cùng biểu đồ `models/confusion_matrix.png`.
+3. Điều khiển và mô phỏng: `vision/control.py` nhận diện hướng từ tay phải, tính tốc độ 0–100% theo độ mở ngón cái và ngón trỏ tay trái, gửi lệnh qua Gateway Bridge xuống MQTT và phát gói UDP tới `vision/simulator.py`.
 
-2. **Huấn luyện mô hình**:
-   - Phân loại 7 trạng thái điều hướng (`0`: STOP, `1`: FORWARD, `2`: BACKWARD, `3`: FORWARD_LEFT, `4`: FORWARD_RIGHT, `5`: BACKWARD_LEFT, `6`: BACKWARD_RIGHT).
-   - Chạy `python vision/train.py` để so sánh 5 thuật toán ML (Random Forest, SVM, MLP, KNN, GBM).
-   - Tự động vẽ và xuất biểu đồ **Confusion Matrix** (`models/confusion_matrix.png`) và chẩn đoán độ mất cân bằng dataset.
-   - Xuất mô hình tối ưu sau khi train vào thư mục `models/` (`gesture_classifier.pkl`).
+## Tài Liệu và Thành Phần
 
-3. **Điều khiển thời gian thực**:
-   - Nhận diện hướng đi từ tay điều hướng bằng `GestureClassifier` (`utils/classifier.py`).
-   - Tính toán khoảng cách chụm 2 ngón tay (ngón cái & ngón trỏ) từ tay điều tốc để quy đổi ra dải tốc độ $0\% - 100\%$.
-   - Đóng gói dữ liệu dạng JSON (`{"dir": 1, "spd": 80}`) và gửi qua MQTT Broker.
-
----
-
-## 📂 Cấu trúc thư mục & Tài liệu liên quan
-- **Tài liệu hướng dẫn Dataset**: [📖 Hướng dẫn thu thập Dataset chi tiết (docs/vision/GUIDE_DATASET.md)](../docs/vision/GUIDE_DATASET.md)
-- **Tài liệu Huấn luyện & Đánh giá**: [📖 Hướng dẫn Training & Confusion Matrix (docs/vision/GUIDE_TRAINING.md)](../docs/vision/GUIDE_TRAINING.md)
-- `data/raw/`: Dữ liệu tọa độ thô thu thập từ webcam (`data_hung.csv`, `data_huy.csv`, `data_duong.csv`).
-- `data/processed/`: Dữ liệu tọa độ đã qua chuẩn hóa (`gestures_dataset.csv`).
-- `models/`: Chứa file trọng số mô hình đã huấn luyện (`gesture_classifier.pkl`), metadata (`model_metadata.json`) và biểu đồ (`confusion_matrix.png`).
-- `utils/`: Các hàm tiền xử lý chuẩn hóa tọa độ, classifier và tính khoảng cách ngón tay.
-
-
+* `docs/vision/GUIDE_DATASET.md`: Hướng dẫn thu thập và gộp dữ liệu.
+* `docs/vision/GUIDE_TRAINING.md`: Hướng dẫn huấn luyện và đánh giá mô hình.
+* `docs/vision/GUIDE_CONTROL.md`: Hướng dẫn vận hành điều khiển cử chỉ.
+* `docs/vision/GUIDE_SIMULATOR.md`: Hướng dẫn chạy mô phỏng 2D Pygame.
+* `data/raw/`, `data/processed/`: Tập dữ liệu thô và dữ liệu đã chuẩn hóa.
+* `models/`: Trọng số mô hình, metadata và ma trận nhầm lẫn.
+* `utils/`: Hàm chuẩn hóa tọa độ và lớp `GestureClassifier`.

@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 import time
@@ -8,6 +9,17 @@ from threading import Lock
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 
+
+class _PollingAccessFilter(logging.Filter):
+    """Hide high-frequency UI polling endpoints from uvicorn access logs."""
+
+    def filter(self, record):
+        msg = record.getMessage()
+        return "/api/status" not in msg and "/api/events" not in msg
+
+
+logging.getLogger("uvicorn.access").addFilter(_PollingAccessFilter())
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.append(ROOT)
@@ -16,6 +28,29 @@ try:
     from dashboard_state import add_event, get_events, get_status, update_status
 except ImportError:
     from gateway.dashboard_state import add_event, get_events, get_status, update_status
+
+try:
+    import mediapipe as mp
+    from vision.control import (
+        GestureClassifier,
+        LABEL_NAMES,
+        SpeedController,
+        GestureDebouncer,
+        split_hands,
+        DEFAULT_SPD,
+        PINCH_MIN,
+        PINCH_MAX,
+        PINCH_EMA_ALPHA,
+        DIR_WINDOW,
+        DIR_MIN_VOTES,
+        DIR_MIN_CONF,
+        HAND_RESET_FRAMES,
+        send_data_to_car_and_server,
+    )
+    VISION_AVAILABLE = True
+except Exception as e:
+    logging.getLogger("smartcar.dashboard").warning("Vision module unavailable: %s", e)
+    VISION_AVAILABLE = False
 
 app = FastAPI(
     title="Smart Car Local Dashboard",
@@ -32,6 +67,9 @@ def get_camera():
     with camera_lock:
         if camera is None:
             camera = cv2.VideoCapture(0)
+            camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         return camera
 
 
@@ -40,6 +78,31 @@ def startup_event():
     add_event("INFO", "Local dashboard started")
     add_event("INFO", "Webcam stream ready")
     update_status(mode="AUTO", gesture="STOP", speed=0, mqtt="OK", camera="OK", system="ONLINE")
+
+    try:
+        import json
+        import paho.mqtt.client as mqtt
+
+        def on_message(client, userdata, msg):
+            try:
+                data = json.loads(msg.payload.decode("utf-8"))
+                src = str(data.get("source", "")).lower()
+                mode = str(data.get("mode", "")).upper()
+                if mode == "MANUAL" or src in ("web", "manual", "coreiot"):
+                    if get_status().get("mode") != "MANUAL":
+                        update_status(mode="MANUAL")
+                        add_event("WARNING", "Web/Manual override -> Mode: MANUAL")
+            except Exception:
+                pass
+
+        mqtt_client = mqtt.Client()
+        mqtt_client.on_message = on_message
+        mqtt_client.connect("127.0.0.1", 1883, 60)
+        mqtt_client.subscribe("smartcar/command")
+        mqtt_client.subscribe("smartcar/telemetry")
+        mqtt_client.loop_start()
+    except Exception:
+        pass
 
 
 @app.on_event("shutdown")
@@ -60,24 +123,30 @@ async def dashboard_page():
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Smart Car Local Dashboard</title>
+        <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
         <style>
             :root {
-                --bg: #0b1020;
-                --panel: #121a2c;
-                --panel-2: #1b2540;
-                --accent: #6ee7b7;
-                --accent-2: #7dd3fc;
-                --warning: #fbbf24;
-                --danger: #f87171;
-                --text: #edf2ff;
-                --muted: #a7b0c3;
-                --line: rgba(255,255,255,0.08);
+                --bg: #181425;
+                --panel: #262b44;
+                --panel-2: #1e2236;
+                --accent: #63c74d;
+                --accent-2: #0095e9;
+                --warning: #feae34;
+                --danger: #e43b44;
+                --text: #ffffff;
+                --muted: #8b9bb4;
+                --border-light: #5a6988;
+                --border-dark: #0f111c;
             }
-            * { box-sizing: border-box; }
+            * { box-sizing: border-box; image-rendering: pixelated; }
             body {
                 margin: 0;
-                font-family: Arial, Helvetica, sans-serif;
-                background: linear-gradient(135deg, #09111d, #101827 35%, #0f172a);
+                font-family: 'VT323', monospace;
+                background-color: var(--bg);
+                background-image:
+                    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+                background-size: 24px 24px;
                 color: var(--text);
             }
             .topbar {
@@ -85,27 +154,31 @@ async def dashboard_page():
                 justify-content: space-between;
                 align-items: center;
                 padding: 16px 28px;
-                border-bottom: 1px solid var(--line);
-                background: rgba(7, 10, 20, 0.7);
-                backdrop-filter: blur(10px);
+                border-bottom: 4px solid var(--border-dark);
+                background: #2b304a;
+                box-shadow: inset 0 -4px 0 #1b1e30;
             }
             .logo {
-                font-size: 1.2rem;
-                font-weight: 700;
-                letter-spacing: 0.08em;
+                font-family: 'Press Start 2P', monospace;
+                font-size: 0.95rem;
+                letter-spacing: 0.05em;
                 text-transform: uppercase;
+                color: #feae34;
+                text-shadow: 3px 3px 0 #000;
             }
             .status {
+                font-family: 'Press Start 2P', monospace;
                 padding: 8px 14px;
-                border-radius: 999px;
-                background: rgba(110, 231, 183, 0.12);
-                color: var(--accent);
-                border: 1px solid rgba(110, 231, 183, 0.3);
-                font-size: 0.8rem;
-                font-weight: 700;
+                background: var(--accent);
+                color: #0b1020;
+                border: 3px solid #000;
+                box-shadow: inset -3px -3px 0 #3e8948, inset 3px 3px 0 #a3f78b;
+                font-size: 0.7rem;
             }
             .container {
-                padding: 28px;
+                padding: 24px;
+                max-width: 1400px;
+                margin: 0 auto;
             }
             .grid {
                 display: grid;
@@ -113,30 +186,31 @@ async def dashboard_page():
                 gap: 24px;
             }
             .panel {
-                background: rgba(18, 26, 44, 0.9);
-                border: 1px solid var(--line);
-                border-radius: 18px;
-                box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+                background: var(--panel);
+                border: 4px solid #000;
+                box-shadow: inset 4px 4px 0 var(--border-light), inset -4px -4px 0 var(--border-dark), 6px 6px 0 rgba(0,0,0,0.45);
                 overflow: hidden;
             }
             .panel-header {
-                padding: 16px 18px;
-                border-bottom: 1px solid var(--line);
-                font-weight: 700;
-                letter-spacing: 0.04em;
+                font-family: 'Press Start 2P', monospace;
+                font-size: 0.75rem;
+                padding: 14px 18px;
+                border-bottom: 4px solid #000;
+                background: #323859;
                 text-transform: uppercase;
-                color: var(--muted);
+                color: #c0cbdc;
+                text-shadow: 2px 2px 0 #000;
             }
             .video-wrap {
                 padding: 12px;
-                background: #0a0f1a;
+                background: #0d0f18;
             }
             img {
                 display: block;
                 width: 100%;
-                height: 470px;
-                object-fit: cover;
-                border-radius: 12px;
+                height: 460px;
+                object-fit: contain;
+                border: 3px solid #000;
                 background: #090d15;
             }
             .stats {
@@ -146,59 +220,67 @@ async def dashboard_page():
                 padding: 16px;
             }
             .stat-card {
-                padding: 18px;
-                border-radius: 14px;
+                padding: 16px;
                 background: var(--panel-2);
-                border: 1px solid var(--line);
+                border: 3px solid #000;
+                box-shadow: inset 3px 3px 0 #3a4466, inset -3px -3px 0 #121420;
             }
             .label {
+                font-family: 'Press Start 2P', monospace;
                 color: var(--muted);
-                font-size: 0.75rem;
+                font-size: 0.65rem;
                 text-transform: uppercase;
-                letter-spacing: 0.06em;
             }
             .value {
-                margin-top: 10px;
-                font-size: 1.8rem;
-                font-weight: 700;
+                font-family: 'Press Start 2P', monospace;
+                margin-top: 12px;
+                font-size: 0.85rem;
+                line-height: 1.4;
+                word-break: break-word;
+                color: #63c74d;
+                text-shadow: 2px 2px 0 #000;
             }
+            .mode-btn {
+                margin-top: 10px;
+                font-family: 'Press Start 2P', monospace;
+                font-size: 0.6rem;
+                padding: 6px 10px;
+                background: #feae34;
+                color: #000;
+                border: 2px solid #000;
+                cursor: pointer;
+                box-shadow: inset -2px -2px 0 #c87d12, inset 2px 2px 0 #ffe08a;
+            }
+            .mode-btn:active { transform: translateY(2px); }
             .event-list {
                 list-style: none;
                 margin: 0;
                 padding: 0;
-                max-height: 420px;
+                max-height: 360px;
                 overflow: auto;
             }
             .event-item {
                 display: flex;
                 gap: 12px;
-                padding: 12px 16px;
-                border-bottom: 1px solid var(--line);
+                padding: 10px 16px;
+                border-bottom: 2px solid #141724;
+                font-size: 1.25rem;
             }
             .event-item:last-child { border-bottom: none; }
             .chip {
-                padding: 4px 8px;
-                border-radius: 999px;
-                font-size: 0.7rem;
-                font-weight: 700;
+                font-family: 'Press Start 2P', monospace;
+                padding: 5px 8px;
+                font-size: 0.55rem;
+                border: 2px solid #000;
                 align-self: center;
                 text-transform: uppercase;
             }
-            .info { background: rgba(125, 211, 252, 0.12); color: var(--accent-2); }
-            .warning { background: rgba(251, 191, 36, 0.12); color: var(--warning); }
-            .danger { background: rgba(248, 113, 113, 0.12); color: var(--danger); }
-            .event-content {
-                flex: 1;
-            }
-            .event-time {
-                color: var(--muted);
-                font-size: 0.76rem;
-                margin-bottom: 4px;
-            }
-            .event-message {
-                color: var(--text);
-                font-size: 0.92rem;
-            }
+            .info { background: #0095e9; color: #fff; }
+            .warning { background: #feae34; color: #000; }
+            .danger { background: #e43b44; color: #fff; }
+            .event-content { flex: 1; }
+            .event-time { color: var(--muted); font-size: 1rem; }
+            .event-message { color: var(--text); font-size: 1.25rem; }
             @media (max-width: 980px) {
                 .grid { grid-template-columns: 1fr; }
             }
@@ -294,8 +376,8 @@ async def dashboard_page():
 
             updateStatus();
             loadEvents();
-            setInterval(updateStatus, 1500);
-            setInterval(loadEvents, 2000);
+            setInterval(updateStatus, 300);
+            setInterval(loadEvents, 400);
         </script>
     </body>
     </html>
@@ -306,25 +388,102 @@ async def dashboard_page():
 async def video_feed():
     def generate_frames():
         cap = get_camera()
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                time.sleep(0.1)
-                continue
+        hands = None
+        mp_draw = None
+        mp_hands = None
+        classifier = None
+        speed_ctrl = None
+        debouncer = None
+        right_missing = 0
+        last_gesture = "STOP"
+        last_speed = 0
+        last_send_time = 0.0
 
-            ok, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
-            if not ok:
-                continue
-
-            frame_bytes = buffer.tobytes()
-            yield (
-                b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n"
-                b"Content-Length: " + str(len(frame_bytes)).encode() + b"\r\n\r\n"
-                + frame_bytes
-                + b"\r\n"
+        if VISION_AVAILABLE:
+            mp_hands = mp.solutions.hands
+            mp_draw = mp.solutions.drawing_utils
+            hands = mp_hands.Hands(
+                max_num_hands=2,
+                min_detection_confidence=0.7,
+                min_tracking_confidence=0.6,
             )
-            time.sleep(0.033)
+            classifier = GestureClassifier()
+            speed_ctrl = SpeedController(PINCH_MIN, PINCH_MAX, PINCH_EMA_ALPHA)
+            debouncer = GestureDebouncer(DIR_WINDOW, DIR_MIN_VOTES, DIR_MIN_CONF)
+
+        try:
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    time.sleep(0.1)
+                    continue
+
+                frame = cv2.flip(frame, 1)
+
+                if VISION_AVAILABLE and hands is not None:
+                    h, w = frame.shape[:2]
+                    aspect = w / h if h else 1.0
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    results = hands.process(rgb)
+                    right_lms, left_lms = split_hands(results)
+
+                    if right_lms is None:
+                        right_missing += 1
+                        if right_missing >= HAND_RESET_FRAMES:
+                            debouncer.reset()
+                        dir_label, dir_conf = debouncer.label, debouncer.conf
+                        spd_out = 0
+                        speed_ctrl.ema.reset()
+                    else:
+                        right_missing = 0
+                        label_id, _, conf = classifier.predict(right_lms)
+                        dir_label, dir_conf = debouncer.update(label_id, conf)
+                        if left_lms is None:
+                            speed_ctrl.ema.reset()
+                            spd_out = 0 if dir_label == 0 else DEFAULT_SPD
+                        else:
+                            spd_out = speed_ctrl.update(left_lms, aspect=aspect)
+
+                    if results.multi_hand_landmarks:
+                        for hlm in results.multi_hand_landmarks:
+                            mp_draw.draw_landmarks(frame, hlm, mp_hands.HAND_CONNECTIONS)
+
+                    dir_name = LABEL_NAMES.get(dir_label, "STOP")
+
+                    now = time.time()
+                    if right_lms is not None and dir_name != "STOP":
+                        if get_status().get("mode") != "AUTO":
+                            update_status(mode="AUTO")
+                            add_event("INFO", "Hand gesture active -> Mode: AUTO")
+                    if dir_name != last_gesture or spd_out != last_speed or (now - last_send_time) >= 0.25:
+                        mqtt_ok = False
+                        if send_data_to_car_and_server:
+                            try:
+                                mqtt_ok = bool(send_data_to_car_and_server(dir_name, spd_out))
+                            except Exception:
+                                mqtt_ok = False
+                        update_status(gesture=dir_name, speed=spd_out, mqtt="OK" if mqtt_ok else "OFFLINE")
+                        if dir_name != last_gesture or spd_out != last_speed:
+                            add_event("INFO", f"Gesture: {dir_name} | speed={spd_out}%")
+                        last_gesture = dir_name
+                        last_speed = spd_out
+                        last_send_time = now
+
+                ok, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
+                if not ok:
+                    continue
+
+                frame_bytes = buffer.tobytes()
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n"
+                    b"Content-Length: " + str(len(frame_bytes)).encode() + b"\r\n\r\n"
+                    + frame_bytes
+                    + b"\r\n"
+                )
+        finally:
+            if hands is not None:
+                hands.close()
 
     return StreamingResponse(generate_frames(), media_type="multipart/x-mixed-replace; boundary=frame")
 
@@ -339,6 +498,12 @@ async def get_status_api():
     return get_status()
 
 
+@app.post("/api/status")
+async def update_status_api(payload: dict):
+    update_status(**payload)
+    return {"status": "ok"}
+
+
 @app.post("/api/events")
 async def add_event_api(payload: dict):
     add_event(payload.get("level", "INFO"), payload.get("message", "System event"))
@@ -350,3 +515,8 @@ async def health_check():
     cap = get_camera()
     is_open = bool(cap.isOpened()) if cap is not None else False
     return JSONResponse({"status": "ok", "camera_open": is_open})
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
